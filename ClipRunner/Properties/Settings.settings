@@ -1,0 +1,36 @@
+﻿<?xml version='1.0' encoding='utf-8'?>
+<SettingsFile xmlns="http://schemas.microsoft.com/VisualStudio/2004/01/settings" CurrentProfile="(Default)" GeneratedClassNamespace="Mooseware.ClipRunner.Properties" GeneratedClassName="Settings">
+  <Profiles />
+  <Settings>
+    <Setting Name="VlcBaseUri" Type="System.String" Scope="Application">
+      <Value Profile="(Default)">http://127.0.0.1:8080</Value>
+    </Setting>
+    <Setting Name="VlcApiCreds" Type="System.String" Scope="Application">
+      <Value Profile="(Default)">pwd</Value>
+    </Setting>
+    <Setting Name="VlcCountdownDelay" Type="System.Double" Scope="Application">
+      <Value Profile="(Default)">1.6</Value>
+    </Setting>
+    <Setting Name="CountdownWarning" Type="System.Int" Scope="Application">
+      <Value Profile="(Default)">15</Value>
+    </Setting>
+    <Setting Name="AtemIpAddress" Type="System.String" Scope="Application">
+      <Value Profile="(Default)">192.168.1.240</Value>
+    </Setting>
+    <Setting Name="Input1Name" Type="System.String" Scope="Application">
+      <Value Profile="(Default)">CAM1</Value>
+    </Setting>
+    <Setting Name="Input2Name" Type="System.String" Scope="Application">
+      <Value Profile="(Default)">CAM2</Value>
+    </Setting>
+    <Setting Name="InputClipName" Type="System.String" Scope="Application">
+      <Value Profile="(Default)">PC2</Value>
+    </Setting>
+    <Setting Name="SpoolupDelay" Type="System.Double" Scope="Application">
+      <Value Profile="(Default)">0.1</Value>
+    </Setting>
+    <Setting Name="CueNextVideo" Type="System.Boolean" Scope="Application">
+      <Value Profile="(Default)">False</Value>
+    </Setting>
+  </Settings>
+</SettingsFile>
