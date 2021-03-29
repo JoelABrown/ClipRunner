@@ -13,6 +13,8 @@ namespace Mooseware.ClipRunner
         public string AtemIpAddress { get; set; }
         public string Input1Name { get; set; }
         public string Input2Name { get; set; }
+        public string InputMP1Name { get; set; }
+        public string InputMP2Name { get; set; }
         public string InputClipName { get; set; }
         public double SpoolupDelay { get; set; }
         public bool CueNextVideo { get; set; }

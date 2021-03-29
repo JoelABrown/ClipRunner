@@ -1,11 +1,9 @@
 ﻿using Mooseware.ClipRunner.AtemApi;
 using Mooseware.ClipRunner.Controls;
-using Mooseware.ClipRunner.Properties;
 using Mooseware.ClipRunner.Themes.Styles;
-using Mooseware.ClipRunner.VlcApi;
 using System;
-using System.Threading;
-using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -16,15 +14,62 @@ namespace Mooseware.ClipRunner
     /// </summary>
     public partial class MainWindow : Window
     {
+        /// <summary>
+        /// Timer for ticking during video playback to monitor video progress and update the playback display
+        /// </summary>
         private readonly DispatcherTimer _heartbeat;
+
+        /// <summary>
+        /// Timer for holding back the command to TakeClip on the ATEM to allow VLC to spool up a video
+        /// </summary>
+        private readonly DispatcherTimer _spoolup;
+
         private const string _singleDecimalFormat = "0.#";
 
+        /// <summary>
+        /// The ATEM Switcher controller which wraps the necessary parts of the ATEM API
+        /// </summary>
         private Switcher _atemSwitcher;
-        private VlcPlayer _vlcPlayer;
 
-        private int currentClipIndex = 0;
-        private DateTime expectedTrackCompletion = DateTime.MinValue;
-        private int spoolUpDelayInMilliseconds;
+        /// <summary>
+        /// A list of videos to be played
+        /// </summary>
+        public Playlist LoadedPlayList{ get; private set; }
+
+        /// <summary>
+        /// The name of the playlist file which is currently loaded (if any)
+        /// </summary>
+        public string PlaylistFilespec { get; private set; }
+
+        /// <summary>
+        /// The window where videos are played
+        /// </summary>
+        private readonly Viewer _videoViewport = new();
+
+        /// <summary>
+        /// The amount of time to wait between starting a video and cutting to the video on the ATEM
+        /// </summary>
+        private int _spoolUpDelayInMilliseconds;
+
+        /// <summary>
+        /// Sentinel to prevent endless looping on setting the When Done button to match the Playlist (c.f. manually changing it in the UI)
+        /// </summary>
+        private bool _displayUpdating = false;
+
+        /// <summary>
+        /// Sentinel to prevent null reference errors for instance variables during InitializeComponent().
+        /// </summary>
+        private readonly bool _initializing = true;
+
+        /// <summary>
+        /// Sentinel to prevent assuming the playback has finished when it hasn't started yet.
+        /// </summary>
+        private bool _playbackStarted = false;
+
+        /// <summary>
+        /// The time on or after which the TakeClip method should be called on the ATEM accounting for spool up time.
+        /// </summary>
+        private DateTime _TimeToTakeTheClip;
 
         public MainWindow()
         {
@@ -32,9 +77,24 @@ namespace Mooseware.ClipRunner
 
             _heartbeat = new DispatcherTimer
             {
-                Interval = TimeSpan.FromMilliseconds(200)
+                Interval = TimeSpan.FromMilliseconds(100)
             };
             _heartbeat.Tick += Heartbeat_Tick;
+
+            _spoolup = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(10)
+            };
+            _spoolup.Tick += SpoolUp_Tick;
+
+
+            LoadedPlayList = new Playlist();
+            PlaylistFilespec = string.Empty;
+
+            _videoViewport.Show();
+
+            _initializing = false;
+            SetCmdStatus();
 
         }
 
@@ -46,21 +106,6 @@ namespace Mooseware.ClipRunner
             bool dirty = false;
 
             LocalConfiguration.Load();
-            if (string.IsNullOrEmpty(LocalConfiguration.Settings.VlcBaseUri))
-            {
-                LocalConfiguration.Settings.VlcBaseUri = Properties.Settings.Default.VlcBaseUri;
-                dirty = true;
-            }
-            if (string.IsNullOrEmpty(LocalConfiguration.Settings.VlcApiCreds))
-            {
-                LocalConfiguration.Settings.VlcApiCreds = Properties.Settings.Default.VlcApiCreds;
-                dirty = true;
-            }
-            if (LocalConfiguration.Settings.VlcCountdownDelay <= 0)
-            {
-                LocalConfiguration.Settings.VlcCountdownDelay = Properties.Settings.Default.VlcCountdownDelay;
-                dirty = true;
-            }
             if (string.IsNullOrEmpty(LocalConfiguration.Settings.AtemIpAddress))
             {
                 LocalConfiguration.Settings.AtemIpAddress = Properties.Settings.Default.AtemIpAddress;
@@ -76,6 +121,16 @@ namespace Mooseware.ClipRunner
                 LocalConfiguration.Settings.Input2Name = Properties.Settings.Default.Input2Name;
                 dirty = true;
             }
+            if (string.IsNullOrEmpty(LocalConfiguration.Settings.InputMP1Name))
+            {
+                LocalConfiguration.Settings.InputMP1Name = Properties.Settings.Default.InputMP1Name;
+                dirty = true;
+            }
+            if (string.IsNullOrEmpty(LocalConfiguration.Settings.InputMP2Name))
+            {
+                LocalConfiguration.Settings.InputMP2Name = Properties.Settings.Default.InputMP2Name;
+                dirty = true;
+            }
             if (string.IsNullOrEmpty(LocalConfiguration.Settings.InputClipName))
             {
                 LocalConfiguration.Settings.InputClipName = Properties.Settings.Default.InputClipName;
@@ -86,12 +141,13 @@ namespace Mooseware.ClipRunner
                 LocalConfiguration.Settings.SpoolupDelay = Properties.Settings.Default.SpoolupDelay;
                 dirty = true;
             }
-            spoolUpDelayInMilliseconds = (int)(LocalConfiguration.Settings.SpoolupDelay * 1000);
+            _spoolUpDelayInMilliseconds = (int)(LocalConfiguration.Settings.SpoolupDelay * 1000);
             if (LocalConfiguration.Settings.CountdownWarning <= 0)
             {
                 LocalConfiguration.Settings.CountdownWarning = Properties.Settings.Default.CountdownWarning;
                 dirty = true;
             }
+            // TODO: Decide what to do about CueNextVideo
             // NOTE: LocalConfiguration.Settings.CueNextVideo will default to false if it's missing, which is OK.
             if (dirty)
             {
@@ -106,6 +162,8 @@ namespace Mooseware.ClipRunner
                 LocalConfiguration.Settings.AtemIpAddress,
                 LocalConfiguration.Settings.Input1Name,
                 LocalConfiguration.Settings.Input2Name,
+                LocalConfiguration.Settings.InputMP1Name,
+                LocalConfiguration.Settings.InputMP2Name,
                 LocalConfiguration.Settings.InputClipName);
             if (_atemSwitcher.IsReady)
             {
@@ -127,6 +185,22 @@ namespace Mooseware.ClipRunner
                 {
                     Input2StatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
                 }
+                if (_atemSwitcher.InputMP1Ready)
+                {
+                    InputMP1StatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Green;
+                }
+                else
+                {
+                    InputMP1StatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
+                }
+                if (_atemSwitcher.InputMP2Ready)
+                {
+                    InputMP2StatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Green;
+                }
+                else
+                {
+                    InputMP2StatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
+                }
                 if (_atemSwitcher.InputClipReady)
                 {
                     InputClipStatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Green;
@@ -141,178 +215,116 @@ namespace Mooseware.ClipRunner
                 AtemApiStatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
                 Input1StatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
                 Input2StatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
+                InputMP1StatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
+                InputMP2StatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
                 InputClipStatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
             }
             SetPlaybackReadinessLedColour();
         }
 
-        private async Task ConnectToVlc()
+        private void RunButton_Click(object sender, RoutedEventArgs e)
         {
-            Uri baseVlcUri = new Uri(LocalConfiguration.Settings.VlcBaseUri);
-            _vlcPlayer = new VlcPlayer(baseVlcUri, LocalConfiguration.Settings.VlcApiCreds);
-
-            // Test the VLC Player to see where we're at...
-            // Check the status of VLC player and handle error if not ready/connected.
-            var vlcStatus = await _vlcPlayer.TestConnection();
-            switch (vlcStatus)
+            if (LoadedPlayList.IsNotEmpty)
             {
-                case VlcPlayer.ConnectionStatus.NotTested:
-                    VlcPlayerStatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
-                    break;
-                case VlcPlayer.ConnectionStatus.Passed:
-                    VlcPlayerStatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Green;
-                    break;
-                case VlcPlayer.ConnectionStatus.Failed:
-                    VlcPlayerStatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
-                    ////// This should happen automatically, but it might lag while waiting for a timeout, 
-                    ////// so just force the value now to avoid potential confusion...
-                    ////PlayListStatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
-                    break;
-                default:
-                    break;
-            }
-            SetPlaybackReadinessLedColour();
-        }
-
-        private async void RunStopButton_Click(object sender, RoutedEventArgs e)
-        {
-            // Figure out where we are with the player...
-            await _vlcPlayer.CheckPlayHeadStatus();
-
-            if (_vlcPlayer.LatestPlayHeadStatus.StatusCode == PlayHeadStatus.Status.Playing)
-            {
-                // Stop playing the current clip...
-                await _vlcPlayer.StopPlayback();
-
-                // Stop the timer, if it hasn't stopped already...
-                if (_heartbeat.IsEnabled)
-                {
-                    _heartbeat.Stop();
-                }
-
-                // Keep trying until the playback actually stops...
-                while (_vlcPlayer.LatestPlayHeadStatus.StatusCode == PlayHeadStatus.Status.Playing)
-                {
-                    await _vlcPlayer.CheckPlayHeadStatus();
-                    Thread.Sleep(100);
-                }
-
-                await RunEndOfClipAction();
-
-            }
-            else
-            {
-                // Start playing the next clip...
-                Track trackToRun = _vlcPlayer.GetTrackBySequence(currentClipIndex);
-
-                // Start the clip playback...
-                await _vlcPlayer.PlayTrack(trackToRun.ID);
-
-                // Get the playing information
-                await _vlcPlayer.CheckPlayHeadStatus();
-
-                // Figure out when this track is likely to be done...
-                // Note: Allowing an extra second or so for VLC to catch up based on the API call...
-                expectedTrackCompletion = DateTime.Now.AddSeconds((double)_vlcPlayer.LatestPlayHeadStatus.Remaining 
-                    + LocalConfiguration.Settings.VlcCountdownDelay);
-                
-                // Start a countdown timer so we know progress and can guess the end time.
+                // Start a countdown timer so we can track video progress.
                 _heartbeat.Start();
 
-                // Apply a lag time for the video switch based on app settings.
-                System.Threading.Thread.Sleep(spoolUpDelayInMilliseconds);
+                // Start the video playback.
+                _videoViewport.PlayVideoFile(LoadedPlayList.CurrentTrack.FullFilespec);
 
-                // Now switch the video for the clip to the program source...
-                _atemSwitcher.TakeClip();
+                // Prepare to switch the video for the clip to the program source.
+                // Figure out how long to wait...
+                _TimeToTakeTheClip = DateTime.Now.AddMilliseconds(_spoolUpDelayInMilliseconds);
+                _spoolup.Start();
             }
+            
             // Update the display...
             UpdatePlaybackDisplay();
         }
 
-        private async void RefreshButton_Click(object sender, RoutedEventArgs e)
+        //
+        private void RefreshButton_Click(object sender, RoutedEventArgs e)
         {
-            if (VlcPlayerStatusLed.SelectedColour == LightEmittingDiode.ColourOptions.Red)
-            {
-                // The VLC API wasn't connected last time it was checked. Try to reconnect...
-                await ConnectToVlc();
-            }
-            await RefreshPlaylist();
-        }
-
-        private async Task RefreshPlaylist()
-        { 
             try
             {
-                // Load the playlist from VLC...
-                await _vlcPlayer.ReadPlaylist();
+                // Reload settings.
+                LoadSettings();
 
-                // Check what VLC is doing right now...
-                await _vlcPlayer.CheckPlayHeadStatus();
-
-                // Figure out what is the "current" clip based on the status of the play head...
-                switch (_vlcPlayer.LatestPlayHeadStatus.StatusCode)
-                {
-                    case PlayHeadStatus.Status.Paused:
-                        currentClipIndex = _vlcPlayer.TrackSequenceById(_vlcPlayer.LatestPlayHeadStatus.CurrentPlaylistID);
-                        break;
-                    case PlayHeadStatus.Status.Playing:
-                        currentClipIndex = _vlcPlayer.TrackSequenceById(_vlcPlayer.LatestPlayHeadStatus.CurrentPlaylistID);
-                        break;
-                    case PlayHeadStatus.Status.Stopped:
-                        currentClipIndex = 0;       // If we have no clip, use the first one.
-                        break;
-                    default:
-                        break;
-                }
+                // Re-establish the connection to the ATEM.
+                ConnectToAtem();
 
                 UpdatePlaybackDisplay();
 
                 SetPlaybackReadinessLedColour();
-
-                if (_vlcPlayer.LatestPlayHeadStatus.StatusCode != PlayHeadStatus.Status.Playing)
-                {
-                    await CueUpNextClip();
-                }
             }
             catch (Exception ex)
             {
-                VlcPlayerStatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
                 // Swallow the error;
                 System.Diagnostics.Debug.WriteLine(ex.ToString());
             }
         }
 
-        private async void FromTheTopButton_Click(object sender, RoutedEventArgs e)
+        private void FromTheTopButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_vlcPlayer.Playlist.Count > 0)
+            if (LoadedPlayList.IsNotEmpty)
             {
-                currentClipIndex = 0;
-                await CueUpNextClip();
+                LoadedPlayList.SetCurrentTrack(1);
                 UpdatePlaybackDisplay();
             }
         }
 
         private void UpdatePlaybackDisplay()
         {
-            if (_vlcPlayer != null && _vlcPlayer.Playlist.Count > 0)
+            if (!_initializing && LoadedPlayList.IsNotEmpty)
             {
-                // Get the current track based on it's ordinal index...
-                var thisTrack = _vlcPlayer.GetTrackBySequence(currentClipIndex);
+                CurrentContentFilespecLabel.Text = LoadedPlayList.CurrentTrack.Name;
+                CurrentContentDurationLabel.Content = "Duration: " + TimeFromSeconds(LoadedPlayList.CurrentTrack.LengthInSeconds)
+                    + " [" + LoadedPlayList.CurrentTrack.Sequence.ToString() + " of " + LoadedPlayList.Tracks.Count.ToString() + "]";
+                CurrentRemainingLabel.Content = TimeFromSeconds(_videoViewport.SecondsRemaining);
 
-                CurrentContentFilespecLabel.Text = thisTrack.Name;
-                CurrentContentDurationLabel.Content = "Duration: " + TimeFromSeconds(thisTrack.Duration)
-                    + " [" + (currentClipIndex + 1).ToString() + " of " + _vlcPlayer.Playlist.Count.ToString() + "]";
-                CurrentRemainingLabel.Content = TimeFromSeconds(_vlcPlayer.LatestPlayHeadStatus.Remaining);
+                _displayUpdating = true;
+                switch (LoadedPlayList.CurrentTrack.WhenDone)
+                {
+                    case PlaylistItem.WhenDoneAction.Take1Preview2:
+                        NextTake1Option.IsChecked = true;
+                        break;
+                    case PlaylistItem.WhenDoneAction.Take2Preview1:
+                        NextTake2Option.IsChecked = true;
+                        break;
+                    case PlaylistItem.WhenDoneAction.TakeMP1Preview1:
+                        TakeMP1Option.IsChecked = true;
+                        break;
+                    case PlaylistItem.WhenDoneAction.TakeMP2Preview1:
+                        TakeMP2Option.IsChecked = true;
+                        break;
+                    case PlaylistItem.WhenDoneAction.RunNextClip:
+                        NextClipOption.IsChecked = true;
+                        break;
+                    case PlaylistItem.WhenDoneAction.NoAction:
+                        NextNoActionOption.IsChecked = true;
+                        break;
+                    default:
+                        break;
+                }
+                _displayUpdating = false;
 
-                RunStopButton.IsEnabled = true;
-                if (_vlcPlayer.LatestPlayHeadStatus.StatusCode == PlayHeadStatus.Status.Playing)
+                if (LoadedPlayList.SubsequentTrack != null)
+                {
+                    NextContentFilespecLabel.Text = LoadedPlayList.SubsequentTrack.Name;
+                    NextContentDurationLabel.Content = "Duration: " + TimeFromSeconds(LoadedPlayList.SubsequentTrack.LengthInSeconds)
+                    + " [" + LoadedPlayList.SubsequentTrack.Sequence.ToString() + " of " + LoadedPlayList.Tracks.Count.ToString() + "]";
+                }
+                else
+                {
+                    NextContentFilespecLabel.Text = "(End of Playlist)";
+                    NextContentDurationLabel.Content = "Sit back and relax!";
+                }
+
+                if (_videoViewport.IsVideoPlaying)
                 {
                     GridCurrentRemaining.Visibility = System.Windows.Visibility.Visible;
                     CurrentContentStatusLabel.Content = "Playing:";
                     CurrentContentStatusLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.PlayingMainBrush);
-                    RunStopButton.Content = "STOP";
-                    RunStopButton.Foreground = AppResources.DefinedColour(AppResources.StaticResource.PlayingContrastBrush);
-                    RunStopButton.Background = AppResources.DefinedColour(AppResources.StaticResource.PlayingMainBrush);
                     BorderCurrentClip.Background = AppResources.DefinedColour(AppResources.StaticResource.PlayingBackgroundBrush);
                     BorderCurrentClip.BorderBrush = AppResources.DefinedColour(AppResources.StaticResource.PlayingBackgroundBorderBrush);
                 }
@@ -321,43 +333,35 @@ namespace Mooseware.ClipRunner
                     GridCurrentRemaining.Visibility = System.Windows.Visibility.Hidden;
                     CurrentContentStatusLabel.Content = "Cued:";
                     CurrentContentStatusLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.CuedMainBrush);
-                    RunStopButton.Content = "RUN";
-                    RunStopButton.Foreground = AppResources.DefinedColour(AppResources.StaticResource.CuedContrastBrush);
-                    RunStopButton.Background = AppResources.DefinedColour(AppResources.StaticResource.CuedMainBrush);
                     BorderCurrentClip.Background = AppResources.DefinedColour(AppResources.StaticResource.CuedBackgroundBrush);
                     BorderCurrentClip.BorderBrush = AppResources.DefinedColour(AppResources.StaticResource.CuedBackgroundBorderBrush);
+                    // Note: when a video is playing, the following two settings are handled in the Heartbeat_Tick() method...
                     BorderCurrentTimeRemaining.Background = AppResources.DefinedColour(AppResources.StaticResource.CountdownNormalBackgroundBrush);
                     BorderCurrentTimeRemaining.BorderBrush = AppResources.DefinedColour(AppResources.StaticResource.CountdownNormalBackgroundBorderBrush);
-                }
-
-                if (currentClipIndex < _vlcPlayer.Playlist.Count - 1)
-                {
-                    var nextTrack = _vlcPlayer.GetTrackBySequence(currentClipIndex + 1);
-                    NextContentFilespecLabel.Text = nextTrack.Name;
-                    NextContentDurationLabel.Content = "Duration: " + TimeFromSeconds(nextTrack.Duration)
-                    + " [" + (currentClipIndex + 2).ToString() + " of " + _vlcPlayer.Playlist.Count.ToString() + "]";
-                }
-                else
-                {
-                    NextContentFilespecLabel.Text = "(End of Playlist)";
-                    NextContentDurationLabel.Content = "Sit back and relax!";
                 }
             }
             else
             {
                 // Handle the UI for the edge case of zero clips in the playlist.
-                CurrentContentStatusLabel.Content = "NOTE:";
-                CurrentContentFilespecLabel.Text = "VLC Playlist is Empty";
-                CurrentContentDurationLabel.Content = "Add files to the VLC Playlist and press the Refresh button.";
-                NextContentFilespecLabel.Text = string.Empty;
-                NextContentDurationLabel.Content = string.Empty;
-                GridCurrentRemaining.Visibility = System.Windows.Visibility.Hidden;
-                RunStopButton.IsEnabled = false;
-                RunStopButton.Content = "RUN";
+                // But make sure we haven't gotten here too soon.
+                if (CurrentContentStatusLabel != null)
+                {
+                    CurrentContentStatusLabel.Content = "NOTE:";
+                    CurrentContentFilespecLabel.Text = "The Playlist is Empty";
+                    CurrentContentDurationLabel.Content = "Add files to the Playlist.";
+                    NextContentFilespecLabel.Text = string.Empty;
+                    NextContentDurationLabel.Content = string.Empty;
+                    GridCurrentRemaining.Visibility = System.Windows.Visibility.Hidden;
+                    NextContentFilespecLabel.Text = string.Empty;
+                    RunButton.IsEnabled = false;
+                    StopButton.IsEnabled = false;
+                }
+
             }
+            SetCmdStatus();
         }
 
-        private async Task RunEndOfClipAction()
+        private void RunEndOfClipAction()
         {
             if ((bool)NextNoActionOption.IsChecked)
             {
@@ -366,14 +370,8 @@ namespace Mooseware.ClipRunner
             else
             {
                 // Increment the current clip index or reset to the beginning if the last clip has been played.
-                if (currentClipIndex < _vlcPlayer.Playlist.Count - 1)
-                {
-                    currentClipIndex++;
-                }
-                else
-                {
-                    currentClipIndex = 0;
-                }
+                LoadedPlayList.NextTrack(true);
+
                 if ((bool)NextTake1Option.IsChecked)
                 {
                     // Take 1, Preview 2 on ATEM
@@ -384,49 +382,31 @@ namespace Mooseware.ClipRunner
                     // Take 2, Preview 2 on ATEM
                     _atemSwitcher.Take2Preview1();
                 }
-            }
-
-            UpdatePlaybackDisplay();
-
-            // If the user wants to autostart the next clip do that,
-            // but not if the current clip index is now 0, because that 
-            // means we hit the end of the playlist before coming here.
-            // Don't automatically loop around to the beginning and
-            // start playing it.  (OK to cue up, not to actually play it.)
-            if ((bool)NextClipOption.IsChecked && currentClipIndex > 0)
-            {
-                // Just start the next clip right now...
-                RunStopButton_Click(this, new RoutedEventArgs());
-            }
-
-            // If we're not off to run another clip (or deliberately doing nothing) then cue up the next clip...
-            if ((bool)NextTake1Option.IsChecked || (bool)NextTake2Option.IsChecked)
-            {
-                // Wait to be sure that we don't flash the next clip too soon (if the switch to ATEM is lagging)
-                Thread.Sleep((int)Math.Floor(LocalConfiguration.Settings.VlcCountdownDelay * 1000));
-                await CueUpNextClip();
-            }
-        }
-
-        private async Task CueUpNextClip()
-        {
-            if (LocalConfiguration.Settings.CueNextVideo)
-            {
-                Track trackToRunNext = _vlcPlayer.GetTrackBySequence(currentClipIndex);
-                if (trackToRunNext != null)
+                else if ((bool)TakeMP1Option.IsChecked)
                 {
-                    await _vlcPlayer.CueUpTrack(trackToRunNext.ID);
+                    // Take MP1, Preview 1 on ATEM
+                    _atemSwitcher.TakeMP1Preview1();
+                }
+                else if ((bool)TakeMP2Option.IsChecked)
+                {
+                    // Take MP2, Preview 1 on ATEM
+                    _atemSwitcher.TakeMP2Preview1();
+                }
+                else if ((bool)NextClipOption.IsChecked)
+                {
+                    // Just start the next clip right now...
+                    RunButton_Click(this, new RoutedEventArgs());
                 }
             }
         }
 
-        private string TimeFromSeconds(int seconds)
+        private static string TimeFromSeconds(int seconds)
         {
             TimeSpan ts = TimeSpan.FromSeconds((double)seconds);
             return ts.ToString(@"m\:ss");
         }
 
-        private async void Window_Loaded(object sender, RoutedEventArgs e)
+        private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             // Do an initial set of the display while async tasks percolate...
             UpdatePlaybackDisplay();
@@ -440,11 +420,8 @@ namespace Mooseware.ClipRunner
             // Connect to the ATEM Switcher...
             ConnectToAtem();
 
-            // Initialize the VLC player
-            await ConnectToVlc();
-
-            // Run refresh on the Playback tab to show what's what...
-            await RefreshPlaylist();
+            // Update the current results of the playback display...
+            UpdatePlaybackDisplay();
         }
 
         private void ShowOptions()
@@ -452,24 +429,29 @@ namespace Mooseware.ClipRunner
             AtemIpAddressTextBox.Text = LocalConfiguration.Settings.AtemIpAddress;
             AtemInput1NameTextBox.Text = LocalConfiguration.Settings.Input1Name;
             AtemInput2NameTextBox.Text = LocalConfiguration.Settings.Input2Name;
+            AtemInputMP1NameTextBox.Text = LocalConfiguration.Settings.InputMP1Name;
+            AtemInputMP2NameTextBox.Text = LocalConfiguration.Settings.InputMP2Name;
             AtemInputClipNameTextBox.Text = LocalConfiguration.Settings.InputClipName;
             AtemSpoolupDelayTextBox.Text = LocalConfiguration.Settings.SpoolupDelay.ToString(_singleDecimalFormat);
-
-            VlcBaseUriTextBox.Text = LocalConfiguration.Settings.VlcBaseUri;
-            VlcCredentialsTextBox.Password = LocalConfiguration.Settings.VlcApiCreds;
-            VlcCountdownDelayTextBox.Text = LocalConfiguration.Settings.VlcCountdownDelay.ToString(_singleDecimalFormat);
-
             CountdownWarningTextBox.Text = LocalConfiguration.Settings.CountdownWarning.ToString();
             CueNextVideoCheckbox.IsChecked = LocalConfiguration.Settings.CueNextVideo;
         }
 
-        private async void Heartbeat_Tick(object sender, EventArgs e)
+        private void Heartbeat_Tick(object sender, EventArgs e)
         {
-            // Calculate about how much time we think is remaining and update the remaining time display accordingly...
-            TimeSpan remaining = expectedTrackCompletion - DateTime.Now;
-            int secondsToGo = (int)remaining.TotalSeconds;
-            if (secondsToGo > 0)
+            if (_videoViewport.IsVideoPlaying)
             {
+                _playbackStarted = true;
+
+                // Especially at the start, the display may not have flipped to playing mode.
+                // Check to see if it has, and if not, give it a nudge...
+                if (GridCurrentRemaining.Visibility != System.Windows.Visibility.Visible)
+                {
+                    UpdatePlaybackDisplay();
+                }
+
+                // Show the time remaining in the current video appropriately...
+                int secondsToGo = _videoViewport.SecondsRemaining;
                 CurrentRemainingLabel.Content = TimeFromSeconds(secondsToGo);
 
                 if (secondsToGo > LocalConfiguration.Settings.CountdownWarning)
@@ -489,43 +471,35 @@ namespace Mooseware.ClipRunner
             }
             else
             {
-                CurrentRemainingLabel.Content = "0:00";
-                _heartbeat.Stop();
-
-                CurrentRemainingLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
-                CurrentRemainingCaptionLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
-
-                // Stop playing the current clip...
-                await _vlcPlayer.StopPlayback();
-
-                // Keep trying until the playback actually stops...
-                while (_vlcPlayer.LatestPlayHeadStatus.StatusCode == PlayHeadStatus.Status.Playing)
+                if (_playbackStarted)
                 {
-                    await _vlcPlayer.CheckPlayHeadStatus();
-                    Thread.Sleep(100);
-                }
+                    CurrentRemainingLabel.Content = "0:00";
+                    _heartbeat.Stop();
+                    _playbackStarted = false;
+                   
+                    CurrentRemainingLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
+                    CurrentRemainingCaptionLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
 
-                await RunEndOfClipAction();
-            }
-        }
+                    // Make a note about whether to clear the current video after the When Done action is completed.
+                    bool clearTheVideo = LoadedPlayList.CurrentTrack.WhenDone != PlaylistItem.WhenDoneAction.RunNextClip;
 
-        private async void SetClipIndexButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (int.TryParse(SetClipIndexTextBox.Text, out int iSetIndex))
-            {
-                if (iSetIndex > 0 && iSetIndex <= _vlcPlayer.Playlist.Count)
-                {
-                    currentClipIndex = iSetIndex - 1;
-                    await CueUpNextClip();
+                    // Do what is needed for the end of this clip...
+                    RunEndOfClipAction();
+
+                    if (clearTheVideo)
+                    {
+                        // Clear the media from play mode to avoid confusion
+                        _videoViewport.StopVideoPlayback();
+                    }
+
                     UpdatePlaybackDisplay();
                 }
             }
         }
 
-        private async void ApplyOptionsButton_Click(object sender, RoutedEventArgs e)
+        private void ApplyOptionsButton_Click(object sender, RoutedEventArgs e)
         {
             bool atemReconnectRequired = false;     // Or at least the API object needs to be re-initialized.
-            bool vlcReconnectRequired = false;
             bool anySettingChanged = false;
 
             if (AtemIpAddressTextBox.Text != LocalConfiguration.Settings.AtemIpAddress)
@@ -557,25 +531,6 @@ namespace Mooseware.ClipRunner
                 anySettingChanged = true;
             }
 
-            if (VlcBaseUriTextBox.Text != LocalConfiguration.Settings.VlcBaseUri)
-            {
-                LocalConfiguration.Settings.VlcBaseUri = VlcBaseUriTextBox.Text;
-                vlcReconnectRequired = true;
-            }
-            if (VlcCredentialsTextBox.Password != LocalConfiguration.Settings.VlcApiCreds)
-            {
-                LocalConfiguration.Settings.VlcApiCreds = VlcCredentialsTextBox.Password;
-                vlcReconnectRequired = true;
-            }
-            if (VlcCountdownDelayTextBox.Text != LocalConfiguration.Settings.VlcCountdownDelay.ToString(_singleDecimalFormat))
-            {
-                if (double.TryParse(VlcCountdownDelayTextBox.Text, out double vlcCountDownDelay))
-                {
-                    LocalConfiguration.Settings.VlcCountdownDelay = vlcCountDownDelay;
-                }
-                anySettingChanged = true;
-            }
-
             if (CountdownWarningTextBox.Text != LocalConfiguration.Settings.CountdownWarning.ToString())
             {
                 if (int.TryParse(CountdownWarningTextBox.Text, out int countdownWarning))
@@ -585,13 +540,7 @@ namespace Mooseware.ClipRunner
                 anySettingChanged = true;
             }
 
-            if (CueNextVideoCheckbox.IsChecked != LocalConfiguration.Settings.CueNextVideo)
-            {
-                LocalConfiguration.Settings.CueNextVideo = (bool)CueNextVideoCheckbox.IsChecked;
-                anySettingChanged = true;
-            }
-
-            if (anySettingChanged || atemReconnectRequired || vlcReconnectRequired)
+            if (anySettingChanged || atemReconnectRequired)
             {
                 // Save settings changes...
                 LocalConfiguration.Save();
@@ -601,29 +550,6 @@ namespace Mooseware.ClipRunner
                 {
                     ConnectToAtem();
                 }
-                if (vlcReconnectRequired)
-                {
-                    // Re-initialize the VLC player
-                    await ConnectToVlc();
-                    await RefreshPlaylist();
-                }
-            }
-        }
-
-        private void SetClipIndexTextBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
-        {
-            bool inputIsValid = false;
-
-            if (SetClipIndexButton != null)
-            {
-                if (int.TryParse(SetClipIndexTextBox.Text, out int iSetIndex))
-                {
-                    if (iSetIndex > 0 && iSetIndex <= _vlcPlayer.Playlist.Count)
-                    {
-                        inputIsValid = true;
-                    }
-                }
-                SetClipIndexButton.IsEnabled = inputIsValid;
             }
         }
         
@@ -632,21 +558,475 @@ namespace Mooseware.ClipRunner
             // Assume the worst and test for the best...
             LightEmittingDiode.ColourOptions statusColour = LightEmittingDiode.ColourOptions.Red;
             if (_atemSwitcher != null
-                && _vlcPlayer != null
                 && _atemSwitcher.IsReady 
                 && _atemSwitcher.InputClipReady
-                && VlcPlayerStatusLed.SelectedColour == LightEmittingDiode.ColourOptions.Green  // async so go by last result
-                && _vlcPlayer.Playlist.Count > 0)
+                && LoadedPlayList.IsNotEmpty
+                // TODO: Add another layer of checks to make sure the playlist files exist
+                )
             {
                 statusColour = LightEmittingDiode.ColourOptions.Yellow;
                 if (_atemSwitcher.Input1Ready 
-                    && _atemSwitcher.Input2Ready)
+                    && _atemSwitcher.Input2Ready
+                    && _atemSwitcher.InputMP1Ready
+                    && _atemSwitcher.InputMP2Ready
+                   )
                 {
                     statusColour = LightEmittingDiode.ColourOptions.Green;
                 }
             }
 
             PlayListStatusLed.SelectedColour = statusColour;
+        }
+
+        private void PlayListPrevious_Click(object sender, RoutedEventArgs e)
+        {
+            if (LoadedPlayList != null && LoadedPlayList.CurrentTrack != null)
+            {
+                if (LoadedPlayList.CurrentTrack.Sequence > 1)
+                {
+                    LoadedPlayList.PreviousTrack();
+                }
+            }
+            RefreshPlaylistDisplay();
+            UpdatePlaybackDisplay();
+        }
+
+        private void PlayListNext_Click(object sender, RoutedEventArgs e)
+        {
+            if (LoadedPlayList != null && LoadedPlayList.CurrentTrack != null)
+            {
+                if (LoadedPlayList.CurrentTrack.Sequence < LoadedPlayList.Tracks.Count)
+                {
+                    LoadedPlayList.NextTrack();
+                }
+            }
+            RefreshPlaylistDisplay();
+            UpdatePlaybackDisplay();
+        }
+
+        private void ShowFullScreenViewer_Checked(object sender, RoutedEventArgs e)
+        {
+            _videoViewport.SetViewerMode(Viewer.ViewerMode.Fullscreen);
+        }
+
+        private void ShowFullScreenViewer_Unchecked(object sender, RoutedEventArgs e)
+        {
+            _videoViewport.SetViewerMode(Viewer.ViewerMode.Normal);
+        }
+
+        private void PlaylistMenuOpenButton_Click(object sender, RoutedEventArgs e)
+        {
+            Microsoft.Win32.OpenFileDialog dlg = new Microsoft.Win32.OpenFileDialog();
+            dlg.AddExtension = true;
+            dlg.CheckFileExists = true;
+            dlg.CheckPathExists = true;
+            dlg.DefaultExt = ".xml";
+            dlg.Filter = "XML Files|*.xml|All Files|*.*";
+            dlg.Multiselect = false;
+            dlg.Title = "Clip Runner - Open Playlist";
+            if ((bool)dlg.ShowDialog())
+            {
+                PlaylistFilespec = dlg.FileName;
+                LoadedPlayList = XmlFileHandler.ReadFromXmlFile<Playlist>(PlaylistFilespec);
+                if (LoadedPlayList.Tracks.Count > 0)
+                {
+                    LoadedPlayList.SetCurrentTrack(1);
+                }
+                RefreshPlaylistDisplay();
+            }
+            UpdatePlaybackDisplay();
+
+            // TODO: When opening a playlist file, double check that all the files are actually there.
+        }
+
+        private void PlaylistNewButton_Click(object sender, RoutedEventArgs e)
+        {
+            LoadedPlayList = new Playlist();
+            PlaylistFilespec = string.Empty;
+            RefreshPlaylistDisplay();
+            UpdatePlaybackDisplay();
+        }
+
+        private void PlaylistSaveButton_Click(object sender, RoutedEventArgs e)
+        {
+            bool readyToSave = true;
+
+            if (PlaylistFilespec.Length == 0)
+            {
+                // It's really save as...
+                readyToSave = AskForPlaylistFilespec();
+            }
+            if (readyToSave)
+            {
+                SavePlaylistToFile();
+            }
+            SetCmdStatus();
+        }
+
+        private void PlaylistSaveAsButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (AskForPlaylistFilespec())
+            {
+                SavePlaylistToFile();
+            }
+            SetCmdStatus();
+        }
+
+        private bool AskForPlaylistFilespec()
+        {
+            Microsoft.Win32.SaveFileDialog dlg = new();
+            dlg.CheckPathExists = true;
+            dlg.DefaultExt = ".xml";
+            dlg.FileName = PlaylistFilespec;
+            dlg.Filter = "XML Files|*.xml|All Files|*.*";
+            dlg.AddExtension = true;
+            dlg.OverwritePrompt = true;
+            dlg.Title = "Clip Runner - Save Playlist As...";
+
+            bool result = (bool)dlg.ShowDialog();
+            if (result)
+            {
+                PlaylistFilespec = dlg.FileName;
+            }
+            else
+            {
+                PlaylistFilespec = string.Empty;
+            }
+            return result;
+        }
+
+        private void SavePlaylistToFile()
+        {
+
+            // TODO: Consider having an option to persist files as whole filespec or base path and file name
+            // (This would require UI changes and structural changes to the Playlist class in all likelihood.
+            //
+            if (PlaylistFilespec.Length > 0)
+            {
+                // Save the playlist file
+                XmlFileHandler.WriteToXmlFile<Playlist>(PlaylistFilespec, LoadedPlayList);
+            }
+        }
+
+        private void PlaylistAddVideoButton_Click(object sender, RoutedEventArgs e)
+        {
+            Microsoft.Win32.OpenFileDialog dlg = new();
+            dlg.CheckFileExists = true;
+            dlg.CheckPathExists = true;
+            dlg.Multiselect = false;
+            dlg.Title = "Clip Runner - Add a video clip";
+            if ((bool)dlg.ShowDialog())
+            {
+                LoadedPlayList.AppendTrack(dlg.FileName);
+            }
+
+            RefreshPlaylistDisplay();
+        }
+
+        private void PlaylistRemoveVideoButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (LoadedPlayList.CurrentTrack != null)
+            {
+                int trackToBeSelected = LoadedPlayList.CurrentTrack.Sequence;
+                LoadedPlayList.RemoveCurrentTrack();
+                
+                if (trackToBeSelected > LoadedPlayList.Tracks.Count)
+                {
+                    trackToBeSelected = LoadedPlayList.Tracks.Count;
+                }
+
+                // Restore the selection to the last track, if there is one.
+                if (trackToBeSelected > 0)
+                {
+                    PlaylistItems.SelectedItem = PlaylistItems.Items[trackToBeSelected - 1];
+                }
+
+                RefreshPlaylistDisplay();
+            }
+        }
+
+        private void PlaylistSequenceEarlierButton_Click(object sender, RoutedEventArgs e)
+        {
+            LoadedPlayList.MoveCurrentTrackUp();
+            // Fix the sequence textbox...
+            PlaylistItemSequenceTextBox.Text = LoadedPlayList.CurrentTrack.Sequence.ToString();
+
+            RefreshPlaylistDisplay();
+        }
+
+        private void PlaylistSequenceLaterButton_Click(object sender, RoutedEventArgs e)
+        {
+            LoadedPlayList.MoveCurrentTrackDown();
+            // Fix the sequence textbox...
+            PlaylistItemSequenceTextBox.Text = LoadedPlayList.CurrentTrack.Sequence.ToString();
+
+            RefreshPlaylistDisplay();
+        }
+
+        private void ListView_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            // Adjust the width of the file spec column to fit the available width.
+            System.Windows.Controls.ListView lvw = sender as System.Windows.Controls.ListView;
+            System.Windows.Controls.GridView gvw = lvw.View as System.Windows.Controls.GridView;
+            // Columns are: Sequence | File Name | When Done (want to adjust the middle one)
+            var unavailableWidth = gvw.Columns[0].Width + gvw.Columns[2].Width + SystemParameters.VerticalScrollBarWidth;
+            gvw.Columns[1].Width = lvw.ActualWidth - unavailableWidth;
+        }
+
+        private void RefreshPlaylistDisplay()
+        {
+            PlaylistNameTextBox.Text = LoadedPlayList.Name;
+            PlaylistItems.ItemsSource = LoadedPlayList.Tracks;
+            PlaylistItems.Items.Refresh();
+            SetCmdStatus();
+        }
+
+        private void PlaylistItems_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            int selectedTrackSequence = PlaylistItems.SelectedIndex + 1;
+            LoadedPlayList.SetCurrentTrack(selectedTrackSequence);
+
+            if (LoadedPlayList.CurrentTrack != null)
+            {
+                PlaylistItemSequenceTextBox.Text = LoadedPlayList.CurrentTrack.Sequence.ToString();
+                VideoFileTextBox.Text = LoadedPlayList.CurrentTrack.Name;
+                switch (LoadedPlayList.CurrentTrack.WhenDone)
+                {
+                    case PlaylistItem.WhenDoneAction.Take1Preview2:
+                        PlaylistItemWhenDoneTake1.IsChecked = true;
+                        break;
+                    case PlaylistItem.WhenDoneAction.Take2Preview1:
+                        PlaylistItemWhenDoneTake2.IsChecked = true;
+                        break;
+                    case PlaylistItem.WhenDoneAction.TakeMP1Preview1:
+                        PlaylistItemWhenDoneTakeMP1.IsChecked = true;
+                        break;
+                    case PlaylistItem.WhenDoneAction.TakeMP2Preview1:
+                        PlaylistItemWhenDoneTakeMP2.IsChecked = true;
+                        break;
+                    case PlaylistItem.WhenDoneAction.RunNextClip:
+                        PlaylistItemWhenDoneNext.IsChecked = true;
+                        break;
+                    case PlaylistItem.WhenDoneAction.NoAction:
+                        PlaylistItemWhenDoneNoAction.IsChecked = true;
+                        break;
+                    default:
+                        break;
+                }
+            }
+            else
+            {
+                PlaylistItemSequenceTextBox.Text = string.Empty;
+                VideoFileTextBox.Text = string.Empty;
+                PlaylistItemWhenDoneTake1.IsChecked = true;
+            }
+            SetCmdStatus();
+        }
+
+        ////private void On_PlaylistCurrentItemChanged(object sender, PlaylistCurrentItemChangedEventArgs e)
+        ////{
+        ////    // Let the viewer know that we have a new playlist item...
+        ////    if (LoadedPlayList.IsNotEmpty)
+        ////    {
+        ////        if ((bool)NextClipOption.IsChecked)
+        ////        {
+        ////            // Go straight to the next video...
+        ////            _videoViewport.PlayVideoFile(LoadedPlayList.CurrentTrack.FullFilespec);
+        ////        }
+        ////        else
+        ////        {
+        ////            // Cue the next video up...
+        ////            _videoViewport.CueVideoFile(LoadedPlayList.CurrentTrack.FullFilespec);
+        ////        }
+        ////    }
+        ////    else
+        ////    {
+        ////        // Cue up an empty file (blank screen)
+        ////        _videoViewport.CueVideoFile(string.Empty);
+        ////    }
+        ////    UpdatePlaybackDisplay();
+        ////}
+
+        private void PlaylistItemWhenDoneTake1_Checked(object sender, RoutedEventArgs e)
+        {
+            // Since this is the default we need to make sure that there is something there before referencing it.
+            if (LoadedPlayList != null && LoadedPlayList.CurrentTrack != null)
+            {
+                LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.Take1Preview2;
+            }
+            UpdatePlaybackDisplay();
+        }
+
+        private void PlaylistItemWhenDoneTake2_Checked(object sender, RoutedEventArgs e)
+        {
+            LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.Take2Preview1;
+            UpdatePlaybackDisplay();
+        }
+
+        private void PlaylistItemWhenDoneTakeMP1_Checked(object sender, RoutedEventArgs e)
+        {
+            LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.TakeMP1Preview1;
+            UpdatePlaybackDisplay();
+        }
+
+        private void PlaylistItemWhenDoneTakeMP2_Checked(object sender, RoutedEventArgs e)
+        {
+            LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.TakeMP2Preview1;
+            UpdatePlaybackDisplay();
+        }
+
+        private void PlaylistItemWhenDoneNext_Click(object sender, RoutedEventArgs e)
+        {
+            LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.RunNextClip;
+            UpdatePlaybackDisplay();
+        }
+
+        private void PlaylistItemWhenDoneNoAction_Checked(object sender, RoutedEventArgs e)
+        {
+            LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.NoAction;
+            UpdatePlaybackDisplay();
+        }
+
+        /// <summary>
+        /// Update command button (and other control) status based on form state.
+        /// </summary>
+        private void SetCmdStatus()
+        {
+            bool CanSavePlaylist;
+            bool CanRunVideo;
+            bool CanRemoveVideo = false;
+            bool CanMoveNext = false;
+            bool CanMovePrev = false;
+
+            if (!_initializing)
+            {
+                // You can only save a playlist if there is a file name specified.
+                CanSavePlaylist = (PlaylistFilespec != null && PlaylistFilespec.Length > 0);
+
+                CanRunVideo = !_playbackStarted && LoadedPlayList.IsNotEmpty;
+
+                if (LoadedPlayList != null)
+                {
+                    // You can only remove items if there are any and one is selected.
+                    CanRemoveVideo = PlaylistItems.Items.Count > 0 && PlaylistItems.SelectedIndex >= 0;
+
+                    // You can move to the next track if there is one.
+                    CanMoveNext = (LoadedPlayList.SubsequentTrack != null && !_playbackStarted);
+
+                    // You can move to the previous track if there are any and we're not at the start of the list.
+                    CanMovePrev = (LoadedPlayList.IsNotEmpty
+                                   && LoadedPlayList.CurrentTrack.Sequence > 1 && !_playbackStarted);
+                }
+
+                PlaylistRemoveVideoButton.IsEnabled = CanRemoveVideo;
+                PlaylistSaveButton.IsEnabled = CanSavePlaylist;
+                PlayListNext.IsEnabled = CanMoveNext;
+                PlayListPrevious.IsEnabled = CanMovePrev;
+                RunButton.IsEnabled = CanRunVideo;
+                StopButton.IsEnabled = !RunButton.IsEnabled;
+
+                // Style the RunButton and StopButton appropriately based on their state.
+                // When playing, the RUN button is disabled and the STOP button is "playing"
+                // When not playing, the STOP button is disabled and the RUN button is "cued"
+                if (_playbackStarted)
+                {
+                    RunButton.Foreground = AppResources.DefinedColour(AppResources.StaticResource.DisabledMainBrush);
+                    RunButton.Background = AppResources.DefinedColour(AppResources.StaticResource.DisabledContrastBrush);
+                    StopButton.Foreground = AppResources.DefinedColour(AppResources.StaticResource.PlayingContrastBrush);
+                    StopButton.Background = AppResources.DefinedColour(AppResources.StaticResource.PlayingMainBrush);
+                }
+                else
+                {
+                    RunButton.Foreground = AppResources.DefinedColour(AppResources.StaticResource.CuedContrastBrush);
+                    RunButton.Background = AppResources.DefinedColour(AppResources.StaticResource.CuedMainBrush);
+                    StopButton.Foreground = AppResources.DefinedColour(AppResources.StaticResource.DisabledMainBrush);
+                    StopButton.Background = AppResources.DefinedColour(AppResources.StaticResource.DisabledContrastBrush);
+                }
+            }
+        }
+
+        private void PlaylistNameTextBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+        {
+            LoadedPlayList.Name = PlaylistNameTextBox.Text.Trim();
+            SetCmdStatus();
+        }
+
+        private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+        {
+            // Close the viewport if this main window is closing.
+            _videoViewport.ShutDownViewer();
+        }
+
+        private void WhenDoneOption_Checked(object sender, RoutedEventArgs e)
+        {
+            // Reflect the selected option in the playlist, if applicable.
+            if (!_displayUpdating && LoadedPlayList != null && LoadedPlayList.CurrentTrack != null)
+            {
+                // Which option applies?
+                if ((bool)NextTake1Option.IsChecked)
+                {
+                    LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.Take1Preview2;
+                }
+                else if ((bool)NextTake2Option.IsChecked)
+                {
+                    LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.Take2Preview1;
+                }
+                else if ((bool)TakeMP1Option.IsChecked)
+                {
+                    LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.TakeMP1Preview1;
+                }
+                else if ((bool)TakeMP2Option.IsChecked)
+                {
+                    LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.TakeMP2Preview1;
+                }
+                else if ((bool)NextClipOption.IsChecked)
+                {
+                    LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.RunNextClip;
+                }
+                else if ((bool)NextNoActionOption.IsChecked)
+                {
+                    LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.NoAction;
+                }
+            }
+        }
+
+        private void StopButton_Click(object sender, RoutedEventArgs e)
+        {
+            // Stop the video in the player...
+            _videoViewport.StopVideoPlayback();
+
+            // Stop the video playback activities (without invoking the When Done actions)
+            CurrentRemainingLabel.Content = "0:00";
+            _heartbeat.Stop();
+            _playbackStarted = false;
+
+            CurrentRemainingLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
+            CurrentRemainingCaptionLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
+
+            UpdatePlaybackDisplay();
+
+        }
+
+        private void TabControl_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (e.Source == TabList && PlaylistTabItem.IsSelected)
+            {
+                // Make sure that the playlist is synced with the current playlist item...
+                if (LoadedPlayList.IsNotEmpty)
+                {
+                    PlaylistItems.SelectedIndex = LoadedPlayList.CurrentTrack.Sequence - 1;
+                }
+            }
+        }
+
+        private void SpoolUp_Tick(object sender, EventArgs e)
+        {
+            if (DateTime.Compare(DateTime.Now, _TimeToTakeTheClip) >= 0)
+            {
+                // Now switch the video for the clip to the program source...
+                _atemSwitcher.TakeClip();
+                _spoolup.Stop();
+            }
         }
     }
 }

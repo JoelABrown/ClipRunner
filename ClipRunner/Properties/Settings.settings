@@ -11,7 +11,7 @@
     <Setting Name="VlcCountdownDelay" Type="System.Double" Scope="Application">
       <Value Profile="(Default)">1.6</Value>
     </Setting>
-    <Setting Name="CountdownWarning" Type="System.Int" Scope="Application">
+    <Setting Name="CountdownWarning" Type="System.Int32" Scope="Application">
       <Value Profile="(Default)">15</Value>
     </Setting>
     <Setting Name="AtemIpAddress" Type="System.String" Scope="Application">
@@ -31,6 +31,12 @@
     </Setting>
     <Setting Name="CueNextVideo" Type="System.Boolean" Scope="Application">
       <Value Profile="(Default)">False</Value>
+    </Setting>
+    <Setting Name="InputMP1Name" Type="System.String" Scope="Application">
+      <Value Profile="(Default)">MP1</Value>
+    </Setting>
+    <Setting Name="InputMP2Name" Type="System.String" Scope="Application">
+      <Value Profile="(Default)">MP2</Value>
     </Setting>
   </Settings>
 </SettingsFile>

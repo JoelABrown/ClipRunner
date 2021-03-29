@@ -12,7 +12,7 @@ namespace Mooseware.ClipRunner.Properties {
     
     
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
-    [global::System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.VisualStudio.Editors.SettingsDesigner.SettingsSingleFileGenerator", "16.6.0.0")]
+    [global::System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.VisualStudio.Editors.SettingsDesigner.SettingsSingleFileGenerator", "16.8.1.0")]
     internal sealed partial class Settings : global::System.Configuration.ApplicationSettingsBase {
         
         private static Settings defaultInstance = ((Settings)(global::System.Configuration.ApplicationSettingsBase.Synchronized(new Settings())));
@@ -53,9 +53,9 @@ namespace Mooseware.ClipRunner.Properties {
         [global::System.Configuration.ApplicationScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("15")]
-        public global::System.Int32 CountdownWarning {
+        public int CountdownWarning {
             get {
-                return ((global::System.Int32)(this["CountdownWarning"]));
+                return ((int)(this["CountdownWarning"]));
             }
         }
         
@@ -110,6 +110,24 @@ namespace Mooseware.ClipRunner.Properties {
         public bool CueNextVideo {
             get {
                 return ((bool)(this["CueNextVideo"]));
+            }
+        }
+        
+        [global::System.Configuration.ApplicationScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("MP1")]
+        public string InputMP1Name {
+            get {
+                return ((string)(this["InputMP1Name"]));
+            }
+        }
+        
+        [global::System.Configuration.ApplicationScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("MP2")]
+        public string InputMP2Name {
+            get {
+                return ((string)(this["InputMP2Name"]));
             }
         }
     }

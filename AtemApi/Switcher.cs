@@ -16,6 +16,10 @@ namespace Mooseware.ClipRunner.AtemApi
 		public bool Input1Ready { get; private set; }
 		public string Input2Name { get; private set; }
 		public bool Input2Ready { get; private set; }
+		public string InputMP1Name { get; private set; }
+		public bool InputMP1Ready { get; private set; }
+		public string InputMP2Name { get; private set; }
+		public bool InputMP2Ready { get; private set; }
 		public string InputClipName { get; private set; }
 		public bool InputClipReady { get; private set; }
 
@@ -23,15 +27,22 @@ namespace Mooseware.ClipRunner.AtemApi
 		private readonly IBMDSwitcherMixEffectBlock _me0;
 		private readonly long _input1Id;
 		private readonly long _input2Id;
+		private readonly long _inputMp1Id;
+		private readonly long _inputMp2Id;
 		private readonly long _inputClipId;
 
-		public Switcher(string atemIpAddress = "192.168.1.240", string input1 = "CAM1", string input2 = "CAM2", string inputClip= "PC2")
+		public Switcher(string atemIpAddress = "192.168.1.240", string input1 = "CAM1", string input2 = "CAM2",
+			string inputMp1 = "MP1", string inputMp2="MP2", string inputClip= "PC4")
 		{
 			// Note the input preferences...
 			Input1Name = input1;
 			Input1Ready = false;    // Until proven otherwise.
 			Input2Name = input2;
-			Input1Ready = false;    
+			Input1Ready = false;
+			InputMP1Name = inputMp1;
+			InputMP1Ready = false;
+			InputMP2Name = inputMp2;
+			InputMP2Ready = false;
 			InputClipName = inputClip;
 			InputClipReady = false;
 
@@ -115,6 +126,26 @@ namespace Mooseware.ClipRunner.AtemApi
 							Input2Ready = true;
 						}
 					}
+					// Is this the MP1 input?
+					else if (string.Compare(shortName.ToUpperInvariant(), inputMp1.ToUpperInvariant()) == 0)
+					{
+						InputMP1Name = shortName;   // Note using the ATEM version just in case there's a variation in casing.
+						_inputMp1Id = inputId;
+						if ((portType & _BMDSwitcherPortType.bmdSwitcherPortTypeMediaPlayerFill) == _BMDSwitcherPortType.bmdSwitcherPortTypeMediaPlayerFill)
+						{
+							InputMP1Ready = true;
+						}
+					}
+					// Is this the MP2 input?
+					else if (string.Compare(shortName.ToUpperInvariant(), inputMp2.ToUpperInvariant()) == 0)
+					{
+						InputMP2Name = shortName;   // Note using the ATEM version just in case there's a variation in casing.
+						_inputMp2Id = inputId;
+						if ((portType & _BMDSwitcherPortType.bmdSwitcherPortTypeMediaPlayerFill) == _BMDSwitcherPortType.bmdSwitcherPortTypeMediaPlayerFill)
+						{
+							InputMP2Ready = true;
+						}
+					}
 					// Is this the Clip input?
 					else if (string.Compare(shortName.ToUpperInvariant(), inputClip.ToUpperInvariant()) == 0)
 					{
@@ -149,6 +180,26 @@ namespace Mooseware.ClipRunner.AtemApi
 			}
 		}
 
+		public void TakeMP1Preview1()
+		{
+			// Take MP1 / Preview 1, as long as the switcher and both of these inputs are ready.
+			if (IsReady && InputMP1Ready && Input1Ready)
+			{
+				_me0.SetProgramInput(_inputMp1Id);
+				_me0.SetPreviewInput(_input1Id);
+			}
+		}
+
+		public void TakeMP2Preview1()
+		{
+			// Take MP2 / Preview 1, as long as the switcher and both of these inputs are ready.
+			if (IsReady && InputMP2Ready && Input1Ready)
+			{
+				_me0.SetProgramInput(_inputMp2Id);
+				_me0.SetPreviewInput(_input1Id);
+			}
+		}
+
 		public void TakeClip()
 		{
 			// Preview tally the Clip and cut it to program, as long as the switcher and clip input are ready.
@@ -156,6 +207,27 @@ namespace Mooseware.ClipRunner.AtemApi
 			{
 				_me0.SetPreviewInput(_inputClipId);
 				_me0.PerformCut();
+			}
+		}
+
+		public List<string> ListSwitcherInputs
+		{
+			get
+			{
+				List<string> results = new List<string>();
+
+				foreach (var input in _atem.SwitcherInputs.ToList<IBMDSwitcherInput>())
+				{
+					// What do we want to know about this input?
+					input.GetShortName(out string shortName);
+					input.GetInputId(out long inputId);
+					input.GetPortType(out _BMDSwitcherPortType portType);
+
+					results.Add("Short name=[" + shortName + "] InputId=[" + inputId.ToString() + "] "
+						+ "PortType=[" + portType.ToString() + "] (" + ((long)portType).ToString() + ")");
+				}
+
+				return results;
 			}
 		}
 	}

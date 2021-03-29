@@ -45,6 +45,9 @@
         <Setter Property="Foreground" Value="{StaticResource TextBoxForegroundBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource TextBoxBorderBrush}" />
     </Style>
+    <Style BasedOn="{StaticResource {x:Type RadioButton}}" TargetType="{x:Type RadioButton}">
+        <Setter Property="Foreground" Value="{StaticResource LightForegroundBrush}" />
+    </Style>
 
     <!--  Explicit Control Style Overrides  -->
     <Style x:Key="TextBlockLabelStyle" BasedOn="{StaticResource {x:Type TextBlock}}" TargetType="{x:Type TextBlock}">
