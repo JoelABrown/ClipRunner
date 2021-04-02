@@ -187,8 +187,8 @@
                                             </GridViewColumn.HeaderContainerStyle>
                                         </GridViewColumn>
                                         <GridViewColumn Header="When Done"
-                                                        Width="100"
-                                                        DisplayMemberBinding="{Binding WhenDone}">
+                                                        Width="130"
+                                                        DisplayMemberBinding="{Binding WhenDoneCaption}">
                                             <GridViewColumn.HeaderContainerStyle>
                                                 <Style TargetType="{x:Type GridViewColumnHeader}">
                                                     <Setter Property="HorizontalContentAlignment"
@@ -380,6 +380,7 @@
                                    FontWeight="Bold"
                                    Style="{StaticResource TextBlockLabelStyle}"
                                    TextAlignment="Center"
+                                   VerticalAlignment="Center"
                                    Text="When&#10;Done" />
                         <RadioButton Name="NextTake1Option"
                                      Grid.Column="1"
@@ -471,6 +472,7 @@
                             <ColumnDefinition />
                             <ColumnDefinition Width="95" />
                             <ColumnDefinition Width="95" />
+                            <ColumnDefinition Width="10" />
                         </Grid.ColumnDefinitions>
                         <Label Margin="0,0,0,0"
                                HorizontalAlignment="Center"
@@ -505,7 +507,7 @@
                         </Grid>
                         <Grid Grid.Column="2">
                             <Button x:Name="PlayListPrevious"
-                                    Margin="0,12,10,12"
+                                    Margin="0,12,6,12"
                                     Click="PlayListPrevious_Click">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock FontFamily="HoloLens MDL2 Assets"
@@ -546,7 +548,7 @@
                         </Grid>
                         <Grid Grid.Column="3">
                             <Button x:Name="PlayListNext"
-                                    Margin="0,12,10,12"
+                                    Margin="0,12,6,12"
                                     Click="PlayListNext_Click">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock FontFamily="Segoe"
@@ -833,9 +835,8 @@
                                              TextAlignment="Left" />
                                     <Label Content="Seconds" />
                                     <CheckBox x:Name="CueNextVideoCheckbox"
-                                              Content="Cue Next Video"
+                                              Content="Show Video Thumbnails"
                                               Margin="40,0,0,0"
-                                              IsEnabled="False"
                                               VerticalAlignment="Center" />
                                 </StackPanel>
                             </Grid>

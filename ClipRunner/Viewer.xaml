@@ -11,5 +11,6 @@
         Loaded="Window_Loaded">
     <Grid Background="#ff222222">
         <wpf:VideoView x:Name="videoView" />
+        <Image x:Name="previewOverlay" Visibility="Hidden" />
     </Grid>
 </Window>

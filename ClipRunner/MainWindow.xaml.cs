@@ -1,4 +1,5 @@
-﻿using Mooseware.ClipRunner.AtemApi;
+﻿using LibVLCSharp.Shared;
+using Mooseware.ClipRunner.AtemApi;
 using Mooseware.ClipRunner.Controls;
 using Mooseware.ClipRunner.Themes.Styles;
 using System;
@@ -87,8 +88,8 @@ namespace Mooseware.ClipRunner
             };
             _spoolup.Tick += SpoolUp_Tick;
 
-
             LoadedPlayList = new Playlist();
+            LoadedPlayList.CurrentItemChangedEvent += LoadedPlayList_CurrentItemChangedEvent;
             PlaylistFilespec = string.Empty;
 
             _videoViewport.Show();
@@ -147,8 +148,11 @@ namespace Mooseware.ClipRunner
                 LocalConfiguration.Settings.CountdownWarning = Properties.Settings.Default.CountdownWarning;
                 dirty = true;
             }
-            // TODO: Decide what to do about CueNextVideo
-            // NOTE: LocalConfiguration.Settings.CueNextVideo will default to false if it's missing, which is OK.
+            if (LocalConfiguration.Settings.CueNextVideo != Properties.Settings.Default.CueNextVideo)
+            {
+                LocalConfiguration.Settings.CueNextVideo = Properties.Settings.Default.CueNextVideo;
+                dirty = true;
+            }
             if (dirty)
             {
                 LocalConfiguration.Save();
@@ -230,7 +234,7 @@ namespace Mooseware.ClipRunner
                 _heartbeat.Start();
 
                 // Start the video playback.
-                _videoViewport.PlayVideoFile(LoadedPlayList.CurrentTrack.FullFilespec);
+                _videoViewport.PlayVideoFile(LoadedPlayList.CurrentTrack);
 
                 // Prepare to switch the video for the clip to the program source.
                 // Figure out how long to wait...
@@ -540,6 +544,12 @@ namespace Mooseware.ClipRunner
                 anySettingChanged = true;
             }
 
+            if (CueNextVideoCheckbox.IsChecked != LocalConfiguration.Settings.CueNextVideo)
+            {
+                LocalConfiguration.Settings.CueNextVideo = (bool)CueNextVideoCheckbox.IsChecked;
+                anySettingChanged = true;
+            }
+
             if (anySettingChanged || atemReconnectRequired)
             {
                 // Save settings changes...
@@ -616,32 +626,52 @@ namespace Mooseware.ClipRunner
 
         private void PlaylistMenuOpenButton_Click(object sender, RoutedEventArgs e)
         {
-            Microsoft.Win32.OpenFileDialog dlg = new Microsoft.Win32.OpenFileDialog();
-            dlg.AddExtension = true;
-            dlg.CheckFileExists = true;
-            dlg.CheckPathExists = true;
-            dlg.DefaultExt = ".xml";
-            dlg.Filter = "XML Files|*.xml|All Files|*.*";
-            dlg.Multiselect = false;
-            dlg.Title = "Clip Runner - Open Playlist";
+            Microsoft.Win32.OpenFileDialog dlg = new()
+            {
+                AddExtension = true,
+                CheckFileExists = true,
+                CheckPathExists = true,
+                DefaultExt = ".xml",
+                Filter = "XML Files|*.xml|All Files|*.*",
+                Multiselect = false,
+                Title = "Clip Runner - Open Playlist"
+            };
             if ((bool)dlg.ShowDialog())
             {
                 PlaylistFilespec = dlg.FileName;
+                ////LoadedPlayList = null;
+                ////LoadedPlayList = new Playlist();
                 LoadedPlayList = XmlFileHandler.ReadFromXmlFile<Playlist>(PlaylistFilespec);
-                if (LoadedPlayList.Tracks.Count > 0)
+                LoadedPlayList.CurrentItemChangedEvent += LoadedPlayList_CurrentItemChangedEvent;
+
+                // When opening a playlist file, double check that all the files are actually there.
+                if (!LoadedPlayList.RebaseTracksOnOpenFromPersistedPlaylist(PlaylistFilespec))
+                {
+                    // Something went wrong.  It's not easy to untangle automatically, so just let the user know.
+                    var gar = MessageBox.Show(this,
+                        "Unable to find one or more tracks in this playlist.",
+                        "ClipRunner",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Exclamation);
+                }
+
+                if (LoadedPlayList.IsNotEmpty)
                 {
                     LoadedPlayList.SetCurrentTrack(1);
+                    PlaylistItems.SelectedIndex = 0;
                 }
                 RefreshPlaylistDisplay();
             }
             UpdatePlaybackDisplay();
 
-            // TODO: When opening a playlist file, double check that all the files are actually there.
         }
 
         private void PlaylistNewButton_Click(object sender, RoutedEventArgs e)
         {
             LoadedPlayList = new Playlist();
+            LoadedPlayList.CurrentItemChangedEvent += LoadedPlayList_CurrentItemChangedEvent;
+            _videoViewport.CueVideoFile(null);
+
             PlaylistFilespec = string.Empty;
             RefreshPlaylistDisplay();
             UpdatePlaybackDisplay();
@@ -697,12 +727,11 @@ namespace Mooseware.ClipRunner
 
         private void SavePlaylistToFile()
         {
-
-            // TODO: Consider having an option to persist files as whole filespec or base path and file name
-            // (This would require UI changes and structural changes to the Playlist class in all likelihood.
-            //
             if (PlaylistFilespec.Length > 0)
             {
+                // Make a note of what the full filespec is so that the playlist can be re-based when deserialized.
+                LoadedPlayList.LastSavedFilespec = PlaylistFilespec;
+
                 // Save the playlist file
                 XmlFileHandler.WriteToXmlFile<Playlist>(PlaylistFilespec, LoadedPlayList);
             }
@@ -720,7 +749,10 @@ namespace Mooseware.ClipRunner
                 LoadedPlayList.AppendTrack(dlg.FileName);
             }
 
+            // Show and then pick the just-added track
             RefreshPlaylistDisplay();
+            PlaylistItems.SelectedIndex = PlaylistItems.Items.Count - 1;
+            UpdatePlaybackDisplay();
         }
 
         private void PlaylistRemoveVideoButton_Click(object sender, RoutedEventArgs e)
@@ -784,106 +816,110 @@ namespace Mooseware.ClipRunner
         private void PlaylistItems_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
             int selectedTrackSequence = PlaylistItems.SelectedIndex + 1;
-            LoadedPlayList.SetCurrentTrack(selectedTrackSequence);
 
-            if (LoadedPlayList.CurrentTrack != null)
+            if (selectedTrackSequence > 0)
             {
-                PlaylistItemSequenceTextBox.Text = LoadedPlayList.CurrentTrack.Sequence.ToString();
-                VideoFileTextBox.Text = LoadedPlayList.CurrentTrack.Name;
-                switch (LoadedPlayList.CurrentTrack.WhenDone)
+                LoadedPlayList.SetCurrentTrack(selectedTrackSequence);
+
+                if (LoadedPlayList.CurrentTrack != null)
                 {
-                    case PlaylistItem.WhenDoneAction.Take1Preview2:
-                        PlaylistItemWhenDoneTake1.IsChecked = true;
-                        break;
-                    case PlaylistItem.WhenDoneAction.Take2Preview1:
-                        PlaylistItemWhenDoneTake2.IsChecked = true;
-                        break;
-                    case PlaylistItem.WhenDoneAction.TakeMP1Preview1:
-                        PlaylistItemWhenDoneTakeMP1.IsChecked = true;
-                        break;
-                    case PlaylistItem.WhenDoneAction.TakeMP2Preview1:
-                        PlaylistItemWhenDoneTakeMP2.IsChecked = true;
-                        break;
-                    case PlaylistItem.WhenDoneAction.RunNextClip:
-                        PlaylistItemWhenDoneNext.IsChecked = true;
-                        break;
-                    case PlaylistItem.WhenDoneAction.NoAction:
-                        PlaylistItemWhenDoneNoAction.IsChecked = true;
-                        break;
-                    default:
-                        break;
+                    PlaylistItemSequenceTextBox.Text = LoadedPlayList.CurrentTrack.Sequence.ToString();
+                    VideoFileTextBox.Text = LoadedPlayList.CurrentTrack.Name;
+                    switch (LoadedPlayList.CurrentTrack.WhenDone)
+                    {
+                        case PlaylistItem.WhenDoneAction.Take1Preview2:
+                            PlaylistItemWhenDoneTake1.IsChecked = true;
+                            break;
+                        case PlaylistItem.WhenDoneAction.Take2Preview1:
+                            PlaylistItemWhenDoneTake2.IsChecked = true;
+                            break;
+                        case PlaylistItem.WhenDoneAction.TakeMP1Preview1:
+                            PlaylistItemWhenDoneTakeMP1.IsChecked = true;
+                            break;
+                        case PlaylistItem.WhenDoneAction.TakeMP2Preview1:
+                            PlaylistItemWhenDoneTakeMP2.IsChecked = true;
+                            break;
+                        case PlaylistItem.WhenDoneAction.RunNextClip:
+                            PlaylistItemWhenDoneNext.IsChecked = true;
+                            break;
+                        case PlaylistItem.WhenDoneAction.NoAction:
+                            PlaylistItemWhenDoneNoAction.IsChecked = true;
+                            break;
+                        default:
+                            break;
+                    }
+                    // Cue the video if the settings say so or if the box was checked but the settings not applied
+                    if (LocalConfiguration.Settings.CueNextVideo || (bool)CueNextVideoCheckbox.IsChecked)
+                    {
+                        // Cue the video.
+                        _videoViewport.CueVideoFile(LoadedPlayList.CurrentTrack);
+                    }
+                    else
+                    {
+                        // Clear any preview.
+                        _videoViewport.CueVideoFile(null);
+                    }
                 }
+                else
+                {
+                    PlaylistItemSequenceTextBox.Text = string.Empty;
+                    VideoFileTextBox.Text = string.Empty;
+                    PlaylistItemWhenDoneTake1.IsChecked = true;
+                    _videoViewport.CueVideoFile(null);
+                }
+                SetCmdStatus();
             }
-            else
-            {
-                PlaylistItemSequenceTextBox.Text = string.Empty;
-                VideoFileTextBox.Text = string.Empty;
-                PlaylistItemWhenDoneTake1.IsChecked = true;
-            }
-            SetCmdStatus();
         }
-
-        ////private void On_PlaylistCurrentItemChanged(object sender, PlaylistCurrentItemChangedEventArgs e)
-        ////{
-        ////    // Let the viewer know that we have a new playlist item...
-        ////    if (LoadedPlayList.IsNotEmpty)
-        ////    {
-        ////        if ((bool)NextClipOption.IsChecked)
-        ////        {
-        ////            // Go straight to the next video...
-        ////            _videoViewport.PlayVideoFile(LoadedPlayList.CurrentTrack.FullFilespec);
-        ////        }
-        ////        else
-        ////        {
-        ////            // Cue the next video up...
-        ////            _videoViewport.CueVideoFile(LoadedPlayList.CurrentTrack.FullFilespec);
-        ////        }
-        ////    }
-        ////    else
-        ////    {
-        ////        // Cue up an empty file (blank screen)
-        ////        _videoViewport.CueVideoFile(string.Empty);
-        ////    }
-        ////    UpdatePlaybackDisplay();
-        ////}
 
         private void PlaylistItemWhenDoneTake1_Checked(object sender, RoutedEventArgs e)
         {
             // Since this is the default we need to make sure that there is something there before referencing it.
-            if (LoadedPlayList != null && LoadedPlayList.CurrentTrack != null)
+            if (LoadedPlayList != null && LoadedPlayList.IsNotEmpty)
             {
-                LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.Take1Preview2;
+                PlaylistItemWhenDoneChanged(PlaylistItem.WhenDoneAction.Take1Preview2);
             }
-            UpdatePlaybackDisplay();
+            else
+            {
+                // Just do this part.
+                UpdatePlaybackDisplay();
+            }
         }
 
         private void PlaylistItemWhenDoneTake2_Checked(object sender, RoutedEventArgs e)
         {
-            LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.Take2Preview1;
-            UpdatePlaybackDisplay();
+            PlaylistItemWhenDoneChanged(PlaylistItem.WhenDoneAction.Take2Preview1);
         }
 
         private void PlaylistItemWhenDoneTakeMP1_Checked(object sender, RoutedEventArgs e)
         {
-            LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.TakeMP1Preview1;
-            UpdatePlaybackDisplay();
+            PlaylistItemWhenDoneChanged(PlaylistItem.WhenDoneAction.TakeMP1Preview1);
         }
 
         private void PlaylistItemWhenDoneTakeMP2_Checked(object sender, RoutedEventArgs e)
         {
-            LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.TakeMP2Preview1;
-            UpdatePlaybackDisplay();
+            PlaylistItemWhenDoneChanged(PlaylistItem.WhenDoneAction.TakeMP2Preview1);
         }
 
         private void PlaylistItemWhenDoneNext_Click(object sender, RoutedEventArgs e)
         {
-            LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.RunNextClip;
-            UpdatePlaybackDisplay();
+            PlaylistItemWhenDoneChanged(PlaylistItem.WhenDoneAction.RunNextClip);
         }
 
         private void PlaylistItemWhenDoneNoAction_Checked(object sender, RoutedEventArgs e)
         {
-            LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.NoAction;
+            PlaylistItemWhenDoneChanged(PlaylistItem.WhenDoneAction.NoAction);
+        }
+
+        private void PlaylistItemWhenDoneChanged(PlaylistItem.WhenDoneAction newAction)
+        {
+            if (LoadedPlayList.IsNotEmpty)
+            {
+                LoadedPlayList.CurrentTrack.WhenDone = newAction;
+                if (!_initializing)
+                {
+                    PlaylistItems.Items.Refresh();
+                }
+            }
             UpdatePlaybackDisplay();
         }
 
@@ -892,37 +928,39 @@ namespace Mooseware.ClipRunner
         /// </summary>
         private void SetCmdStatus()
         {
-            bool CanSavePlaylist;
-            bool CanRunVideo;
-            bool CanRemoveVideo = false;
-            bool CanMoveNext = false;
-            bool CanMovePrev = false;
+            bool canSavePlaylist;
+            bool canRunVideo;
+            bool canRemoveVideo = false;
+            bool canMoveNext = false;
+            bool canMovePrev = false;
 
             if (!_initializing)
             {
                 // You can only save a playlist if there is a file name specified.
-                CanSavePlaylist = (PlaylistFilespec != null && PlaylistFilespec.Length > 0);
+                canSavePlaylist = (PlaylistFilespec != null && PlaylistFilespec.Length > 0);
 
-                CanRunVideo = !_playbackStarted && LoadedPlayList.IsNotEmpty;
+                canRunVideo = !_playbackStarted && LoadedPlayList.IsNotEmpty;
 
                 if (LoadedPlayList != null)
                 {
                     // You can only remove items if there are any and one is selected.
-                    CanRemoveVideo = PlaylistItems.Items.Count > 0 && PlaylistItems.SelectedIndex >= 0;
+                    canRemoveVideo = PlaylistItems.Items.Count > 0 && PlaylistItems.SelectedIndex >= 0;
 
                     // You can move to the next track if there is one.
-                    CanMoveNext = (LoadedPlayList.SubsequentTrack != null && !_playbackStarted);
+                    canMoveNext = (LoadedPlayList.SubsequentTrack != null && !_playbackStarted);
 
                     // You can move to the previous track if there are any and we're not at the start of the list.
-                    CanMovePrev = (LoadedPlayList.IsNotEmpty
+                    canMovePrev = (LoadedPlayList.IsNotEmpty
                                    && LoadedPlayList.CurrentTrack.Sequence > 1 && !_playbackStarted);
                 }
 
-                PlaylistRemoveVideoButton.IsEnabled = CanRemoveVideo;
-                PlaylistSaveButton.IsEnabled = CanSavePlaylist;
-                PlayListNext.IsEnabled = CanMoveNext;
-                PlayListPrevious.IsEnabled = CanMovePrev;
-                RunButton.IsEnabled = CanRunVideo;
+                PlaylistRemoveVideoButton.IsEnabled = canRemoveVideo;
+                PlaylistSaveButton.IsEnabled = canSavePlaylist;
+                PlayListNext.IsEnabled = canMoveNext;
+                PlayListPrevious.IsEnabled = canMovePrev;
+                PlaylistSequenceEarlierButton.IsEnabled = canMovePrev;
+                PlaylistSequenceLaterButton.IsEnabled = canMoveNext;
+                RunButton.IsEnabled = canRunVideo;
                 StopButton.IsEnabled = !RunButton.IsEnabled;
 
                 // Style the RunButton and StopButton appropriately based on their state.
@@ -1026,6 +1064,18 @@ namespace Mooseware.ClipRunner
                 // Now switch the video for the clip to the program source...
                 _atemSwitcher.TakeClip();
                 _spoolup.Stop();
+            }
+        }
+
+        private void LoadedPlayList_CurrentItemChangedEvent(object sender, PlaylistCurrentItemChangedEventArgs e)
+        {
+            if (LocalConfiguration.Settings.CueNextVideo || (bool)CueNextVideoCheckbox.IsChecked)
+            {
+                _videoViewport.CueVideoFile(LoadedPlayList.CurrentTrack);
+            }
+            else
+            {
+                _videoViewport.CueVideoFile(null);
             }
         }
     }

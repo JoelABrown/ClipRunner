@@ -1,0 +1,153 @@
+﻿using System;
+using System.IO;
+using LibVLCSharp.Shared;
+
+namespace Mooseware.ClipRunner
+{
+    /// <summary>
+    /// Utility class for creating a file-based snapshot of a video based on the content at approximately 1 second into the video.
+    /// </summary>
+    class VideoPreviewer : IDisposable
+    {
+        public enum SnapshotOutcome
+        {
+            Undetermined,
+            Successful,
+            Failed
+        }
+
+        private readonly LibVLC _libVLC;
+        private readonly LibVLCSharp.Shared.MediaPlayer _mediaPlayer;
+        private bool disposedValue;
+
+        /// <summary>
+        /// The full path and file spec of the resulting video snapshot (.png format) SnapshotTaken and SnapshotSuccessful must be true for this to be set to a meaningful value.
+        /// </summary>
+        public string PreviewFilespec { get; private set; }
+ 
+        /// <summary>
+        /// Do we have a snapshot yet, or did it not work?
+        /// </summary>
+        public SnapshotOutcome SnapshotStatus { get; private set; }
+
+        /// <summary>
+        /// Length of the video in milliseconds
+        /// </summary>
+        public long VideoLengthInTicks { get; private set; }
+
+        /// <summary>
+        /// How far into the video to scan before taking the snapshot (nominally about 1 second)
+        /// </summary>
+        private long _targetTime = 0;
+
+        public VideoPreviewer()
+        {
+            _libVLC = new LibVLC("--no-audio", "--no-spu", "--vout=dummy", "--aout=dummy", "--video-filter=scene");
+            _mediaPlayer = new MediaPlayer(_libVLC);
+            _mediaPlayer.TimeChanged += MediaPlayer_TimeChanged;
+            _mediaPlayer.SnapshotTaken += MediaPlayer_SnapshotTaken;
+            SnapshotStatus = SnapshotOutcome.Undetermined;
+        }
+
+        /// <summary>
+        /// Take a file based snapshot of a video at approximately 1 second into the media.
+        /// </summary>
+        /// <param name="videoFilespec">The full path and file spec of the video file</param>
+        public void TakeSnapshot(string videoFilespec)
+        {
+            PreviewFilespec = string.Empty;
+            SnapshotStatus = SnapshotOutcome.Undetermined;
+
+            try
+            {
+                // If this isn't the first snapshot then we need to clear the decks...
+                if (_mediaPlayer.IsPlaying)
+                {
+                    _mediaPlayer.Stop();
+                }
+
+                _mediaPlayer.Media = new Media(_libVLC, videoFilespec);
+                _mediaPlayer.Media.AddOption(":input-fast-seek");
+                _mediaPlayer.Media.AddOption(":avcodec-hw=none");
+
+                VideoLengthInTicks = _mediaPlayer.Length;
+                if (VideoLengthInTicks == 0)
+                {
+                    VideoLengthInTicks = 1000;  // Assume 1 second for the sake of not dividing by zero.
+                }
+                // Go in 1 second but no more than half way.
+                _targetTime = (long)Math.Min(1000.0, (VideoLengthInTicks * 0.5));
+
+                _mediaPlayer.Play();
+            }
+            catch (IOException)
+            {
+                // Unable to open a temp file for the snapshot.
+                System.Diagnostics.Debug.WriteLine("Unable to open temporary file for snapshot.");
+            }
+        }
+
+        /// <summary>
+        /// Force the preview MediaPlayer to release any current media (and therefore memory)
+        /// </summary>
+        public void ThatWillDoPig()
+        {
+            if (_mediaPlayer.IsPlaying)
+            {
+                _mediaPlayer.Stop();
+                _mediaPlayer.Media = null;
+            }
+        }
+
+        private void MediaPlayer_SnapshotTaken(object sender, MediaPlayerSnapshotTakenEventArgs e)
+        {
+            if (e.Filename.Length > 0)
+            {
+                PreviewFilespec = e.Filename;
+            }
+        }
+
+        private void MediaPlayer_TimeChanged(object sender, MediaPlayerTimeChangedEventArgs e)
+        {
+            if (e.Time >= _targetTime && SnapshotStatus == SnapshotOutcome.Undetermined)
+            {
+                PreviewFilespec = string.Empty;
+
+                string probablyUniqueFilespec = Path.Combine(Path.GetTempPath(), "ClipRunner-Pvw-" + Guid.NewGuid().ToString() + ".png");
+                // Take the snapshot and save it to the temporary file location...
+                if(_mediaPlayer.TakeSnapshot(0, probablyUniqueFilespec, 0, 0))
+                {
+                    SnapshotStatus = SnapshotOutcome.Successful;
+                }
+                else
+                {
+                    SnapshotStatus = SnapshotOutcome.Failed;
+                }
+            }
+        }
+
+        protected virtual void Dispose(bool disposing)
+        {
+            if (!disposedValue)
+            {
+                if (disposing)
+                {
+                    if (_mediaPlayer.Media != null)
+                    {
+                        _mediaPlayer.Media.Dispose();
+                    }
+                    _mediaPlayer.Dispose();
+                    _libVLC.Dispose();
+                }
+                disposedValue = true;
+            }
+        }
+
+        public void Dispose()
+        {
+            // Do not change this code. Put cleanup code in 'Dispose(bool disposing)' method
+            Dispose(disposing: true);
+            GC.SuppressFinalize(this);
+        }
+    }
+}

@@ -3,31 +3,37 @@ using Microsoft.WindowsAPICodePack.Shell.PropertySystem;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace Mooseware.ClipRunner
 {
-    public class Playlist ////: INotifyPropertyChanged
+    public class Playlist : IDisposable
     {
         public string Name { get; set; }
         public List<PlaylistItem> Tracks { get; private set; }
+        public string LastSavedFilespec { get; set; }
 
         public event EventHandler<PlaylistCurrentItemChangedEventArgs> CurrentItemChangedEvent;
-        
+
+        private readonly VideoPreviewer _previewer;
+
         protected virtual void OnCurrentItemChanged()
         {
-            EventHandler<PlaylistCurrentItemChangedEventArgs> eventRaiser = CurrentItemChangedEvent;
-            if (eventRaiser != null)
+            EventHandler<PlaylistCurrentItemChangedEventArgs> raiseEvent = CurrentItemChangedEvent;
+            if (raiseEvent != null)
             {
                 PlaylistCurrentItemChangedEventArgs e = new(_currentTrackSequence);
-                eventRaiser(this, e);
+                raiseEvent(this, e);
             }
         }
 
         // Track sequence is 1 based, but the underlying Tracks array is 0-based, of course.
         private int _currentTrackSequence;
+        private bool disposedValue;
+
         /// <summary>
         /// Gets or sets the 1-based index of the current track, ignored if the index used is outside of the legal range.
         /// </summary>
@@ -52,23 +58,9 @@ namespace Mooseware.ClipRunner
         {
             // Establish a list of playlist items which sort by their sequence number.
             Tracks = new List<PlaylistItem>();
+            // Establish a previewer to use when adding items to the list.
+            _previewer = new();
         }
-
-        ////public event PropertyChangedEventHandler PropertyChanged;
-
-        ////private void OnPropertyChanged(string property)
-        ////{
-        ////    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
-        ////}
-
-        ////private void ThrowOnPropertyChanges()
-        ////{
-        ////    // Something has changed the current item, refresh bound selected item data fields
-        ////    OnPropertyChanged("Sequence");
-        ////    OnPropertyChanged("FullFilespec");
-        ////    OnPropertyChanged("WhenDone");
-        ////    OnPropertyChanged("Name");
-        ////}
 
         /// <summary>
         /// The currently selected track (null if there are no tracks in the playlist)
@@ -122,11 +114,70 @@ namespace Mooseware.ClipRunner
                 newItem.LengthInSeconds = (int)Math.Round(TimeSpan.FromTicks((long)t).TotalSeconds, 0);
             }
 
+            // Get the preview of the track...
+            EnsureTrackIsPreviewed(newItem);
+
             Tracks.Add(newItem);
             // Select the new track right away...
             CurrentTrackSequence = Tracks.Count;
+        }
 
-            ////ThrowOnPropertyChanges();
+        /// <summary>
+        /// Check an item to see if it has a preview file and if it doesn't create one and note its filespec
+        /// </summary>
+        /// <param name="item">The video file to be checked/previewed</param>
+        private void EnsureTrackIsPreviewed(PlaylistItem item)
+        {
+            bool previewRequired = true;
+            // See if we already think we have a file and that file is actually there...
+            if (item.PreviewFile.Length > 0)
+            {
+                if (File.Exists(item.PreviewFile))
+                {
+                    previewRequired = false;
+                }
+            }
+            // In the abscense of a valid file take the snap now...
+            if (previewRequired)
+            {
+                string previewFilespec = string.Empty;
+                _previewer.TakeSnapshot(item.FullFilespec);
+                int pauses = 0;
+                // Wait for the snapshot to be taken...
+                do
+                {
+                    if (_previewer.SnapshotStatus == VideoPreviewer.SnapshotOutcome.Failed)
+                    {
+                        // It didn't work. Give up.
+                        break;
+                    }
+                    else
+                    {
+                        // Keep looking...
+                        previewFilespec = _previewer.PreviewFilespec;
+                        if (previewFilespec.Length == 0)
+                        {
+                            pauses++;
+                            if (pauses > 300)
+                            {
+                                // The future is taking too long...
+                                break;
+                            }
+                            // Wait a bit longer.
+                            System.Threading.Thread.Sleep(10);
+                        }
+                        else
+                        {
+                            // We're done.
+                            break;
+                        }
+                    }
+                } while (previewFilespec.Length == 0);
+                // Make a note of what we got (or didn't)...
+                item.PreviewFile = previewFilespec;
+
+                _previewer.ThatWillDoPig();
+            }
         }
 
         /// <summary>
@@ -150,8 +201,6 @@ namespace Mooseware.ClipRunner
                 {
                     CurrentTrackSequence = Tracks.Count;
                 }
-
-                ////ThrowOnPropertyChanges();
             }
         }
 
@@ -186,8 +235,6 @@ namespace Mooseware.ClipRunner
                 ResortTrackList();
                 // Move the current track pointer to keep up...
                 CurrentTrackSequence--;
-
-                ////ThrowOnPropertyChanges();
             }
         }
 
@@ -214,8 +261,6 @@ namespace Mooseware.ClipRunner
                 ResortTrackList();
                 // Move the current track pointer to keep up...
                 CurrentTrackSequence++;
-
-                ////ThrowOnPropertyChanges();
             }
         }
 
@@ -232,8 +277,6 @@ namespace Mooseware.ClipRunner
             {
                 CurrentTrackSequence = 0;
             }
-
-            ////ThrowOnPropertyChanges();
         }
 
         /// <summary>
@@ -246,8 +289,6 @@ namespace Mooseware.ClipRunner
             {
                 CurrentTrackSequence = sequence;
             }
-
-            ////ThrowOnPropertyChanges();
         }
 
         /// <summary>
@@ -269,8 +310,6 @@ namespace Mooseware.ClipRunner
                 {
                     CurrentTrackSequence++;
                 }
-
-                ////ThrowOnPropertyChanges();
             }
         }
 
@@ -293,8 +332,6 @@ namespace Mooseware.ClipRunner
                 {
                     CurrentTrackSequence--;
                 }
-
-                //// ThrowOnPropertyChanges();
             }
         }
 
@@ -303,5 +340,55 @@ namespace Mooseware.ClipRunner
             Tracks.Sort((x, y) => x.Sequence.CompareTo(y.Sequence));
         }
 
+        /// <summary>
+        /// Account for the fact that a playlist may have been created in one place and moved to another. 
+        /// NOTE: This only works if (a) the tracks are in the same relative position to the playlist and 
+        /// (b) the tracks are in the same folder as the playlist or a subfolder of the playlist.
+        /// </summary>
+        /// <param name="currentPlaylistFilespec"></param>
+        /// <returns>True when everything is OK and false when one or more tracks cannot be found.</returns>
+        public bool RebaseTracksOnOpenFromPersistedPlaylist(string currentPlaylistFilespec)
+        {
+            bool everythingLooksOK = true;  // Until proven otherwise.
+
+            string savedPath = Path.GetDirectoryName(LastSavedFilespec);
+            string currentPath = Path.GetDirectoryName(currentPlaylistFilespec);
+
+            // Replace the saved path portion of the track full filespecs with the current path
+            foreach (var track in Tracks)
+            {
+                track.FullFilespec = currentPath + track.FullFilespec[(savedPath.Length)..];
+                if (File.Exists(track.FullFilespec))
+                {
+                    // Also make sure there is a preview for the track...
+                    EnsureTrackIsPreviewed(track);
+                }
+                else
+                {
+                    everythingLooksOK = false;
+                }
+            }
+
+            return everythingLooksOK;
+        }
+
+        protected virtual void Dispose(bool disposing)
+        {
+            if (!disposedValue)
+            {
+                if (disposing)
+                {
+                    _previewer.Dispose();
+                }
+                disposedValue = true;
+            }
+        }
+
+        public void Dispose()
+        {
+            // Do not change this code. Put cleanup code in 'Dispose(bool disposing)' method
+            Dispose(disposing: true);
+            GC.SuppressFinalize(this);
+        }
     }
 }

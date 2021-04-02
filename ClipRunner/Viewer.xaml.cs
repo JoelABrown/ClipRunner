@@ -1,17 +1,6 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
-using System.Windows.Threading;
 using LibVLCSharp.Shared;
 
 namespace Mooseware.ClipRunner
@@ -27,20 +16,28 @@ namespace Mooseware.ClipRunner
             Fullscreen
         }
 
+        public enum Showing
+        {
+            Video,
+            Preview
+        }
+
+        public bool ShowPreviewIfAvailable { get; set; }
+
         private readonly LibVLC _libVLC;
-        private LibVLCSharp.Shared.MediaPlayer _mediaPlayer;
+        //private LibVLCSharp.Shared.MediaPlayer _mediaPlayer;
         ////private readonly DispatcherTimer _heartbeat;
         ////// TODO: Is the _playFinished variable needed? Should this be some kind of raise event to the MainWindow instead?
         ////// ALTERNATIVELY: Should _playFinished morph into some kind of sentinel for a public status property that the main window can monitor?
-        private bool _playFinished = false;
+        //private bool _playFinished = false;
         ////private ViewerMode _viewerMode = ViewerMode.Normal;
-        private string _videoFile;
+        private PlaylistItem _videoFile;
 
         // Info for managing screen display mode...
         private bool _reallyCloseThisTime = false;
 
 
-        private bool _ImCuingHere = false;
+        ////private bool _ImCuingHere = false;
 
         public Viewer()
         {
@@ -58,7 +55,8 @@ namespace Mooseware.ClipRunner
             _libVLC = new LibVLC();
             ////_mediaPlayer = new LibVLCSharp.Shared.MediaPlayer(_libVLC);
 
-            
+            // The main window may override this based on settings changes...
+            ShowPreviewIfAvailable = true;
 
             ////videoView.MediaPlayer = _mediaPlayer;
 
@@ -97,120 +95,120 @@ namespace Mooseware.ClipRunner
             this.Close();
         }
 
-        public void SetVideoFilespec(string fullVideoFilespec)
-        {
-            //////NOTE: If paused then still .IsPlaying so can't clear out video.
-            ////if (!_mediaPlayer.IsPlaying)
-            ////{
-            _videoFile = fullVideoFilespec;
+        ////public void SetVideoFilespec(string fullVideoFilespec)
+        ////{
+        ////    //////NOTE: If paused then still .IsPlaying so can't clear out video.
+        ////    ////if (!_mediaPlayer.IsPlaying)
+        ////    ////{
+        ////    _videoFile = fullVideoFilespec;
 
-            if (_videoFile.Length > 0)
-            {
-                // Clear anything that might have been buffered...
-                _mediaPlayer.Media = null;
-                ////_mediaPlayer.EndReached += MediaPlayer_EndReached;
-                ////_mediaPlayer.Playing += MediaPlayer_Playing;
+        ////    if (_videoFile.Length > 0)
+        ////    {
+        ////        // Clear anything that might have been buffered...
+        ////        _mediaPlayer.Media = null;
+        ////        ////_mediaPlayer.EndReached += MediaPlayer_EndReached;
+        ////        ////_mediaPlayer.Playing += MediaPlayer_Playing;
 
-                // Load the new file...
-                _mediaPlayer.Media = new Media(_libVLC, _videoFile);
+        ////        // Load the new file...
+        ////        _mediaPlayer.Media = new Media(_libVLC, _videoFile);
 
-            }
-            else
-            {
-                _mediaPlayer.Media = null;
-            }
-            ////}
-        }
+        ////    }
+        ////    else
+        ////    {
+        ////        _mediaPlayer.Media = null;
+        ////    }
+        ////    ////}
+        ////}
 
         /// <summary>
         /// Load and immediately play the provided video file.
         /// </summary>
-        /// <param name="fullVideoFilespec">The full path and file name with extension of the video</param>
-        public void PlayVideoFile(string fullVideoFilespec)
+        /// <param name="video">The playlist item that describes the video</param>
+        public void PlayVideoFile(PlaylistItem video)
         {
-            _videoFile = fullVideoFilespec;
+            _videoFile = video;
 
-            if (_videoFile.Length > 0)
+            if (_videoFile.FullFilespec.Length > 0)
             {
+                SetShowingMode(Showing.Video);
+
                 // Clear anything that might have been buffered...
-                _mediaPlayer.Media = null;
+                ///_mediaPlayer.Media = null;
+                videoView.MediaPlayer.Media = null;
+
                 ////_mediaPlayer.EndReached += MediaPlayer_EndReached;
                 ////_mediaPlayer.Playing += MediaPlayer_Playing;
 
                 // Load the new file...
-                _mediaPlayer.Media = new Media(_libVLC, _videoFile);
+                ///_mediaPlayer.Media = new Media(_libVLC, _videoFile);
+                videoView.MediaPlayer.Media = new Media(_libVLC, _videoFile.FullFilespec);
 
                 // Run the video...
-                _mediaPlayer.Play();
+                ///_mediaPlayer.Play();
+                videoView.MediaPlayer.Play();
             }
             else
             {
-                _mediaPlayer.Media = null;
+                ///_mediaPlayer.Media = null;
+                videoView.MediaPlayer.Media = null;
             }
         }
 
-        public void CueVideoFile(string fullVideoFilespec)
+        private void SetShowingMode(Showing showing)
         {
-            _videoFile = fullVideoFilespec;
-
-            if (_videoFile.Length > 0)
+            if (showing == Showing.Preview && ShowPreviewIfAvailable && _videoFile.PreviewFile.Length > 0)
             {
-                // Clear anything that might have been buffered...
-                _mediaPlayer.Media = null;
-
-                // Load the new file without playing it...
-                _mediaPlayer.Media = new Media(_libVLC, _videoFile);
-
-                _ImCuingHere = true;
-
-                ////_mediaPlayer.Media.AddOption()
-                //
-
-                ////// Cue up the video...
-                ////_mediaPlayer.Play();
-                ////_mediaPlayer.Mute = true;
-                ////// Position is 2 seconds into the video, but no more than half way in case the video is super short.
-                ////////_mediaPlayer.Position = (float)Math.Min((2.0 / this.VideoLengthInSeconds), 0.5);
-
-                ////_mediaPlayer.Pause();
-                ////_mediaPlayer.Time = (long)10000;
-
-                ////System.Diagnostics.Debug.WriteLine("CueVideo: "
-                ////    + fullVideoFilespec
-                ////    + " IsPlaying=" + _mediaPlayer.IsPlaying.ToString()
-                ////    + " Time=" + _mediaPlayer.Time.ToString());
-
-                ////_mediaPlayer.Mute = false;
-                ///
-                _ImCuingHere = false;
+                // Rig for preview...
+                this.videoView.Visibility = Visibility.Hidden;
+                this.previewOverlay.Visibility = Visibility.Visible;
+                this.previewOverlay.Source = new BitmapImage(new Uri(_videoFile.PreviewFile));
             }
             else
             {
-                _mediaPlayer.Media = null;
+                // Rig for video...
+                this.videoView.Visibility = Visibility.Visible;
+                this.previewOverlay.Visibility = Visibility.Hidden;
+                this.previewOverlay.Source = null;
             }
         }
+
+        public void CueVideoFile(PlaylistItem video=null)
+        {
+            _videoFile = video;
+            if (video != null)
+            {
+                SetShowingMode(Showing.Preview);
+            }
+            else
+            {
+                SetShowingMode(Showing.Video);  // Nothing to preview so show blank viewer
+            }
+        }
+
+       
 
         /// <summary>
         /// Press the play button.
         /// </summary>
-        public void StartVideoPlayback()
-        {
-            // Always go back to the beginning of the video.
-            _mediaPlayer.Position = 0.0f;
-            _mediaPlayer.Play();
+        ////public void StartVideoPlayback()
+        ////{
+        ////    // Always go back to the beginning of the video.
+        ////    _mediaPlayer.Position = 0.0f;
+        ////    _mediaPlayer.Play();
 
-            ////System.Diagnostics.Debug.WriteLine("StartVideoPlayback: "
-            ////    + " IsPlaying=" + _mediaPlayer.IsPlaying.ToString()
-            ////    + " Time=" + _mediaPlayer.Time.ToString());
+        ////    ////System.Diagnostics.Debug.WriteLine("StartVideoPlayback: "
+        ////    ////    + " IsPlaying=" + _mediaPlayer.IsPlaying.ToString()
+        ////    ////    + " Time=" + _mediaPlayer.Time.ToString());
 
-        }
+        ////}
 
 
         public void StopVideoPlayback()
         {
             //// THIS NEEDS TO BE STOP (I THINK)
 
-            _mediaPlayer.Stop();
+            ///_mediaPlayer.Stop();
+            videoView.MediaPlayer.Stop();
             ////_mediaPlayer.Pause();
 
             ////System.Diagnostics.Debug.WriteLine("StopVideoPlayback: "
@@ -224,7 +222,8 @@ namespace Mooseware.ClipRunner
         {
             get
             {
-                return _mediaPlayer.IsPlaying;
+                ///return _mediaPlayer.IsPlaying;
+                return videoView.MediaPlayer.IsPlaying;
             }
         }
 
@@ -237,7 +236,14 @@ namespace Mooseware.ClipRunner
         {
             if (_reallyCloseThisTime)
             {
-                _mediaPlayer.Dispose();
+                ///if (_mediaPlayer.Media != null)
+                if (videoView.MediaPlayer.Media != null)
+                {
+                    ///_mediaPlayer.Media.Dispose();
+                    videoView.MediaPlayer.Media.Dispose();
+                }
+                ///_mediaPlayer.Dispose();
+                videoView.MediaPlayer.Dispose();
                 _libVLC.Dispose();
             }
             else
@@ -251,19 +257,19 @@ namespace Mooseware.ClipRunner
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             // Set up the media player UI components...
-            _mediaPlayer = new LibVLCSharp.Shared.MediaPlayer(_libVLC);
+            //_mediaPlayer = new LibVLCSharp.Shared.MediaPlayer(_libVLC);
 
-            _mediaPlayer.EndReached += MediaPlayer_EndReached;
-            _mediaPlayer.Playing += MediaPlayer_Playing;
+            //_mediaPlayer.EndReached += MediaPlayer_EndReached;
+            //_mediaPlayer.Playing += MediaPlayer_Playing;
 
-            videoView.MediaPlayer = _mediaPlayer;
+            videoView.MediaPlayer = new LibVLCSharp.Shared.MediaPlayer(_libVLC);    //// _mediaPlayer;
 
         }
 
-        private void Heartbeat_Tick(object sender, EventArgs e)
-        {
-            // TODO: Consider getting rid of this timer altogether and just using the main window timer to pull time remaining.
-        }
+        ////private void Heartbeat_Tick(object sender, EventArgs e)
+        ////{
+        ////    // TODO: Consider getting rid of this timer altogether and just using the main window timer to pull time remaining.
+        ////}
 
         public int SecondsRemaining
         {
@@ -277,11 +283,13 @@ namespace Mooseware.ClipRunner
                 ////}
                 ////else
                 ////{
-                if (_mediaPlayer.IsPlaying)
+                ///if (_mediaPlayer.IsPlaying)
+                if (videoView.MediaPlayer.IsPlaying)
                 {
-                    var videoLength = _mediaPlayer.Length;
-                    var secondsRemaining = (videoLength * (1.0 - _mediaPlayer.Position)) / 1000.0;
-                    TimeSpan remaining = TimeSpan.FromSeconds((double)secondsRemaining);
+                    ///var videoLength = _mediaPlayer.Length;
+                    ///var secondsRemaining = (videoLength * (1.0 - _mediaPlayer.Position)) / 1000.0;
+                    var videoLength = videoView.MediaPlayer.Length;
+                    var secondsRemaining = (videoLength * (1.0 - videoView.MediaPlayer.Position)) / 1000.0; TimeSpan remaining = TimeSpan.FromSeconds((double)secondsRemaining);
 
                     theAnswer = (int)(Math.Round(remaining.TotalSeconds, 0));
                 }
@@ -290,68 +298,84 @@ namespace Mooseware.ClipRunner
             }
         }
 
-        public int VideoLengthInSeconds
-        {
-            get
-            {
-                int theAnswer = 0;
-                var videoLength = _mediaPlayer.Length;
+        ////public void TempShowImage(string imageFilespec)
+        ////{
+        ////    if (imageFilespec.Length == 0)
+        ////    {
+        ////        this.videoView.Visibility = Visibility.Visible;
+        ////        this.previewOverlay.Visibility = Visibility.Hidden;
+        ////        this.previewOverlay.Source = null;
+        ////    }
+        ////    else
+        ////    {
+        ////        this.videoView.Visibility = Visibility.Hidden;
+        ////        this.previewOverlay.Visibility = Visibility.Visible;
+        ////        this.previewOverlay.Source = new BitmapImage(new Uri(imageFilespec));
+        ////    }
+        ////}
 
-                if (videoLength >= 0)
-                {
-                    theAnswer = (int)(Math.Round(videoLength / 1000.0, 0));
-                }
+        ////public int VideoLengthInSeconds
+        ////{
+        ////    get
+        ////    {
+        ////        int theAnswer = 0;
+        ////        var videoLength = _mediaPlayer.Length;
 
-                return theAnswer;
-            }
-        }
+        ////        if (videoLength >= 0)
+        ////        {
+        ////            theAnswer = (int)(Math.Round(videoLength / 1000.0, 0));
+        ////        }
 
-        public string StatusMessage
-        {
-            get
-            {
-                string theAnswer;
+        ////        return theAnswer;
+        ////    }
+        ////}
 
-                if (_playFinished)
-                {
-                    theAnswer = "Playback has completed.";
-                }
-                else
-                {
-                    if (_mediaPlayer.IsPlaying)
-                    {
-                        var videoLength = _mediaPlayer.Length;
-                        var secondsRemaining = (videoLength * (1.0 - _mediaPlayer.Position)) / 1000.0;
-                        TimeSpan remaining = TimeSpan.FromSeconds((double)secondsRemaining);
+        ////public string StatusMessage
+        ////{
+        ////    get
+        ////    {
+        ////        string theAnswer;
 
-                        theAnswer = "Playing video: " + remaining.ToString(@"m\:ss") + " remaining";
-                    }
-                    else
-                    {
-                        theAnswer = "Press play to start";
-                    }
-                }
-                return theAnswer;
-            }
-        }
+        ////        if (_playFinished)
+        ////        {
+        ////            theAnswer = "Playback has completed.";
+        ////        }
+        ////        else
+        ////        {
+        ////            if (_mediaPlayer.IsPlaying)
+        ////            {
+        ////                var videoLength = _mediaPlayer.Length;
+        ////                var secondsRemaining = (videoLength * (1.0 - _mediaPlayer.Position)) / 1000.0;
+        ////                TimeSpan remaining = TimeSpan.FromSeconds((double)secondsRemaining);
 
-        private void MediaPlayer_Playing(Object sender, EventArgs e)
-        {
-            ////_heartbeat.start();
-            _playFinished = false;
-            ///
-            if (_ImCuingHere)
-            {
-                // Do the cuing up steps.
-            }
-        }
+        ////                theAnswer = "Playing video: " + remaining.ToString(@"m\:ss") + " remaining";
+        ////            }
+        ////            else
+        ////            {
+        ////                theAnswer = "Press play to start";
+        ////            }
+        ////        }
+        ////        return theAnswer;
+        ////    }
+        ////}
 
-        private void MediaPlayer_EndReached(object sender, EventArgs e)
-        {
-            System.Diagnostics.Debug.WriteLine("...End reached.");
+        //private void MediaPlayer_Playing(Object sender, EventArgs e)
+        //{
+        //    ////_heartbeat.start();
+        //    _playFinished = false;
+        //    ///
+        //    ////if (_ImCuingHere)
+        //    ////{
+        //    ////    // Do the cuing up steps.
+        //    ////}
+        //}
 
-            // Sentinel to avoid getting caught in a UI thread trap.
-            _playFinished = true;
-        }
+        //private void MediaPlayer_EndReached(object sender, EventArgs e)
+        //{
+        //    System.Diagnostics.Debug.WriteLine("...End reached.");
+
+        //    // Sentinel to avoid getting caught in a UI thread trap.
+        //    _playFinished = true;
+        //}
     }
 }
