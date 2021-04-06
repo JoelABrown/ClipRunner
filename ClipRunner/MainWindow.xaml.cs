@@ -1,10 +1,7 @@
-﻿using LibVLCSharp.Shared;
-using Mooseware.ClipRunner.AtemApi;
+﻿using Mooseware.ClipRunner.AtemApi;
 using Mooseware.ClipRunner.Controls;
 using Mooseware.ClipRunner.Themes.Styles;
 using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -96,7 +93,6 @@ namespace Mooseware.ClipRunner
 
             _initializing = false;
             SetCmdStatus();
-
         }
 
         /// <summary>
@@ -246,7 +242,6 @@ namespace Mooseware.ClipRunner
             UpdatePlaybackDisplay();
         }
 
-        //
         private void RefreshButton_Click(object sender, RoutedEventArgs e)
         {
             try
@@ -631,30 +626,29 @@ namespace Mooseware.ClipRunner
                 AddExtension = true,
                 CheckFileExists = true,
                 CheckPathExists = true,
-                DefaultExt = ".xml",
-                Filter = "XML Files|*.xml|All Files|*.*",
+                DefaultExt = ".crplay",
+                Filter = "ClipRunner Playlist Files|*.crplay|All Files|*.*",
                 Multiselect = false,
                 Title = "Clip Runner - Open Playlist"
             };
             if ((bool)dlg.ShowDialog())
             {
                 PlaylistFilespec = dlg.FileName;
-                ////LoadedPlayList = null;
-                ////LoadedPlayList = new Playlist();
                 LoadedPlayList = XmlFileHandler.ReadFromXmlFile<Playlist>(PlaylistFilespec);
                 LoadedPlayList.CurrentItemChangedEvent += LoadedPlayList_CurrentItemChangedEvent;
-
-                // When opening a playlist file, double check that all the files are actually there.
-                if (!LoadedPlayList.RebaseTracksOnOpenFromPersistedPlaylist(PlaylistFilespec))
+                using (new WaitCursor())
                 {
-                    // Something went wrong.  It's not easy to untangle automatically, so just let the user know.
-                    var gar = MessageBox.Show(this,
-                        "Unable to find one or more tracks in this playlist.",
-                        "ClipRunner",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Exclamation);
+                    // When opening a playlist file, double check that all the files are actually there.
+                    if (!LoadedPlayList.RebaseTracksOnOpenFromPersistedPlaylist(PlaylistFilespec))
+                    {
+                        // Something went wrong.  It's not easy to untangle automatically, so just let the user know.
+                        var gar = MessageBox.Show(this,
+                            "Unable to find one or more tracks in this playlist.",
+                            "ClipRunner",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Exclamation);
+                    }
                 }
-
                 if (LoadedPlayList.IsNotEmpty)
                 {
                     LoadedPlayList.SetCurrentTrack(1);
@@ -706,9 +700,9 @@ namespace Mooseware.ClipRunner
         {
             Microsoft.Win32.SaveFileDialog dlg = new();
             dlg.CheckPathExists = true;
-            dlg.DefaultExt = ".xml";
+            dlg.DefaultExt = ".crplay";
             dlg.FileName = PlaylistFilespec;
-            dlg.Filter = "XML Files|*.xml|All Files|*.*";
+            dlg.Filter = "ClipRunner Playlist Files|*.crplay|All Files|*.*";
             dlg.AddExtension = true;
             dlg.OverwritePrompt = true;
             dlg.Title = "Clip Runner - Save Playlist As...";
@@ -746,7 +740,10 @@ namespace Mooseware.ClipRunner
             dlg.Title = "Clip Runner - Add a video clip";
             if ((bool)dlg.ShowDialog())
             {
-                LoadedPlayList.AppendTrack(dlg.FileName);
+                using (new WaitCursor())
+                {
+                    LoadedPlayList.AppendTrack(dlg.FileName);
+                }
             }
 
             // Show and then pick the just-added track
@@ -802,7 +799,9 @@ namespace Mooseware.ClipRunner
             System.Windows.Controls.GridView gvw = lvw.View as System.Windows.Controls.GridView;
             // Columns are: Sequence | File Name | When Done (want to adjust the middle one)
             var unavailableWidth = gvw.Columns[0].Width + gvw.Columns[2].Width + SystemParameters.VerticalScrollBarWidth;
-            gvw.Columns[1].Width = lvw.ActualWidth - unavailableWidth;
+            // Reduce this by an arbitrary amount so when the vertical scrollbar pops up it doesn't
+            // force the the horizontal scrollbar to show up, making everything less readable/usable.
+            gvw.Columns[1].Width = lvw.ActualWidth - unavailableWidth - 12;
         }
 
         private void RefreshPlaylistDisplay()
@@ -810,6 +809,7 @@ namespace Mooseware.ClipRunner
             PlaylistNameTextBox.Text = LoadedPlayList.Name;
             PlaylistItems.ItemsSource = LoadedPlayList.Tracks;
             PlaylistItems.Items.Refresh();
+            SetPlaybackReadinessLedColour();
             SetCmdStatus();
         }
 
@@ -867,8 +867,15 @@ namespace Mooseware.ClipRunner
                     PlaylistItemWhenDoneTake1.IsChecked = true;
                     _videoViewport.CueVideoFile(null);
                 }
-                SetCmdStatus();
             }
+            else
+            {
+                PlaylistItemSequenceTextBox.Text = string.Empty;
+                VideoFileTextBox.Text = string.Empty;
+                PlaylistItemWhenDoneTake1.IsChecked = true;
+                _videoViewport.CueVideoFile(null);
+            }
+            SetCmdStatus();
         }
 
         private void PlaylistItemWhenDoneTake1_Checked(object sender, RoutedEventArgs e)
@@ -1068,6 +1075,26 @@ namespace Mooseware.ClipRunner
         }
 
         private void LoadedPlayList_CurrentItemChangedEvent(object sender, PlaylistCurrentItemChangedEventArgs e)
+        {
+            ApplyCueNextVideoSetting();
+        }
+
+        private void CueNextVideoCheckbox_Checked(object sender, RoutedEventArgs e)
+        {
+            LocalConfiguration.Settings.CueNextVideo = true;
+            ApplyCueNextVideoSetting();
+        }
+
+        private void CueNextVideoCheckbox_Unchecked(object sender, RoutedEventArgs e)
+        {
+            LocalConfiguration.Settings.CueNextVideo = false;
+            ApplyCueNextVideoSetting();
+        }
+
+        /// <summary>
+        /// Show the cued video thumbnail if that's what the setting calls for and if there is one to show
+        /// </summary>
+        private void ApplyCueNextVideoSetting()
         {
             if (LocalConfiguration.Settings.CueNextVideo || (bool)CueNextVideoCheckbox.IsChecked)
             {

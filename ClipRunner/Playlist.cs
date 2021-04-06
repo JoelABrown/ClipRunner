@@ -2,11 +2,8 @@
 using Microsoft.WindowsAPICodePack.Shell.PropertySystem;
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System.Windows;
 
 namespace Mooseware.ClipRunner
 {
@@ -390,5 +387,6 @@ namespace Mooseware.ClipRunner
             Dispose(disposing: true);
             GC.SuppressFinalize(this);
         }
+
     }
 }

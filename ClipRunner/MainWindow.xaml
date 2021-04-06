@@ -175,26 +175,13 @@
                                         <GridViewColumn Header="Sequence"
                                                         Width="60"
                                                         DisplayMemberBinding="{Binding Sequence}">
-
                                         </GridViewColumn>
                                         <GridViewColumn Header="Video File"
                                                         DisplayMemberBinding="{Binding Name}">
-                                            <GridViewColumn.HeaderContainerStyle>
-                                                <Style TargetType="{x:Type GridViewColumnHeader}">
-                                                    <Setter Property="HorizontalContentAlignment"
-                                                            Value="Left" />
-                                                </Style>
-                                            </GridViewColumn.HeaderContainerStyle>
                                         </GridViewColumn>
                                         <GridViewColumn Header="When Done"
                                                         Width="130"
                                                         DisplayMemberBinding="{Binding WhenDoneCaption}">
-                                            <GridViewColumn.HeaderContainerStyle>
-                                                <Style TargetType="{x:Type GridViewColumnHeader}">
-                                                    <Setter Property="HorizontalContentAlignment"
-                                                            Value="Left" />
-                                                </Style>
-                                            </GridViewColumn.HeaderContainerStyle>
                                         </GridViewColumn>
                                     </GridView>
                                 </ListView.View>
@@ -837,7 +824,9 @@
                                     <CheckBox x:Name="CueNextVideoCheckbox"
                                               Content="Show Video Thumbnails"
                                               Margin="40,0,0,0"
-                                              VerticalAlignment="Center" />
+                                              VerticalAlignment="Center"
+                                              Checked="CueNextVideoCheckbox_Checked"
+                                              Unchecked="CueNextVideoCheckbox_Unchecked" />
                                 </StackPanel>
                             </Grid>
                         </GroupBox>

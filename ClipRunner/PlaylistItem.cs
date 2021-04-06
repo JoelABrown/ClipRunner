@@ -70,7 +70,6 @@ namespace Mooseware.ClipRunner
             }
         }
 
-        ///[System.Xml.Serialization.XmlIgnore]
         public string PreviewFile { get; set; }
 
         public PlaylistItem()

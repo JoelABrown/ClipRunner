@@ -10,60 +10,73 @@ namespace Mooseware.ClipRunner
     /// </summary>
     public partial class Viewer : Window
     {
+        /// <summary>
+        /// The window mode of the viewer
+        /// </summary>
         public enum ViewerMode
         {
+            /// <summary>
+            /// Restored to normal size (movable, sizable, has chrome)
+            /// </summary>
             Normal,
+            /// <summary>
+            /// Maximized to full screen with chrome hidden
+            /// </summary>
             Fullscreen
         }
 
+        /// <summary>
+        /// The viewing mode of the window
+        /// </summary>
         public enum Showing
         {
+            /// <summary>
+            /// Showing a video using VLC
+            /// </summary>
             Video,
+            /// <summary>
+            /// Showing a preview thumbnail picture file
+            /// </summary>
             Preview
         }
 
+        /// <summary>
+        /// Set this property to tell the viewer whether preview thumbnails should be shown (if the _videoFile has one)
+        /// </summary>
         public bool ShowPreviewIfAvailable { get; set; }
 
+        /// <summary>
+        /// The LVC library used to play video files.
+        /// </summary>
         private readonly LibVLC _libVLC;
-        //private LibVLCSharp.Shared.MediaPlayer _mediaPlayer;
-        ////private readonly DispatcherTimer _heartbeat;
-        ////// TODO: Is the _playFinished variable needed? Should this be some kind of raise event to the MainWindow instead?
-        ////// ALTERNATIVELY: Should _playFinished morph into some kind of sentinel for a public status property that the main window can monitor?
-        //private bool _playFinished = false;
-        ////private ViewerMode _viewerMode = ViewerMode.Normal;
+
+        /// <summary>
+        /// The PlaylistItem to be played in the viewer window
+        /// </summary>
         private PlaylistItem _videoFile;
 
-        // Info for managing screen display mode...
+        /// <summary>
+        /// Sentinel used to override the default behaviour of canceling attempts to close the viewer window
+        /// </summary>
         private bool _reallyCloseThisTime = false;
-
-
-        ////private bool _ImCuingHere = false;
 
         public Viewer()
         {
             InitializeComponent();
 
-            ////_heartbeat = new DispatcherTimer
-            ////{
-            ////    Interval = TimeSpan.FromMilliseconds(300)
-            ////};
-            ////_heartbeat.Tick += Heartbeat_Tick;
-
-            // Prep the VLC player components...
             Core.Initialize();
 
+            // Prep the VLC player components...
             _libVLC = new LibVLC();
-            ////_mediaPlayer = new LibVLCSharp.Shared.MediaPlayer(_libVLC);
 
             // The main window may override this based on settings changes...
             ShowPreviewIfAvailable = true;
-
-            ////videoView.MediaPlayer = _mediaPlayer;
-
-            ////CountdownMessage.Content = TimeRemaining;
-
         }
 
+        /// <summary>
+        /// Change the window to either restored down/movable mode or fullscreen mode
+        /// </summary>
+        /// <param name="mode">The mode to assume</param>
         public void SetViewerMode(ViewerMode mode)
         {
             switch (mode)
@@ -85,40 +98,16 @@ namespace Mooseware.ClipRunner
                 default:
                     break;
             }
-
-            ////_viewerMode = mode;
         }
 
+        /// <summary>
+        /// Call to explicitly close the viewer window (manual attempts are rejected by default)
+        /// </summary>
         public void ShutDownViewer()
         {
             _reallyCloseThisTime = true;
             this.Close();
         }
-
-        ////public void SetVideoFilespec(string fullVideoFilespec)
-        ////{
-        ////    //////NOTE: If paused then still .IsPlaying so can't clear out video.
-        ////    ////if (!_mediaPlayer.IsPlaying)
-        ////    ////{
-        ////    _videoFile = fullVideoFilespec;
-
-        ////    if (_videoFile.Length > 0)
-        ////    {
-        ////        // Clear anything that might have been buffered...
-        ////        _mediaPlayer.Media = null;
-        ////        ////_mediaPlayer.EndReached += MediaPlayer_EndReached;
-        ////        ////_mediaPlayer.Playing += MediaPlayer_Playing;
-
-        ////        // Load the new file...
-        ////        _mediaPlayer.Media = new Media(_libVLC, _videoFile);
-
-        ////    }
-        ////    else
-        ////    {
-        ////        _mediaPlayer.Media = null;
-        ////    }
-        ////    ////}
-        ////}
 
         /// <summary>
         /// Load and immediately play the provided video file.
@@ -133,27 +122,24 @@ namespace Mooseware.ClipRunner
                 SetShowingMode(Showing.Video);
 
                 // Clear anything that might have been buffered...
-                ///_mediaPlayer.Media = null;
                 videoView.MediaPlayer.Media = null;
 
-                ////_mediaPlayer.EndReached += MediaPlayer_EndReached;
-                ////_mediaPlayer.Playing += MediaPlayer_Playing;
-
                 // Load the new file...
-                ///_mediaPlayer.Media = new Media(_libVLC, _videoFile);
                 videoView.MediaPlayer.Media = new Media(_libVLC, _videoFile.FullFilespec);
 
                 // Run the video...
-                ///_mediaPlayer.Play();
                 videoView.MediaPlayer.Play();
             }
             else
             {
-                ///_mediaPlayer.Media = null;
                 videoView.MediaPlayer.Media = null;
             }
         }
 
+        /// <summary>
+        /// Rig for preview or video according to the user preference and availability of a thumbnail file
+        /// </summary>
+        /// <param name="showing"></param>
         private void SetShowingMode(Showing showing)
         {
             if (showing == Showing.Preview && ShowPreviewIfAvailable && _videoFile.PreviewFile.Length > 0)
@@ -172,6 +158,10 @@ namespace Mooseware.ClipRunner
             }
         }
 
+        /// <summary>
+        /// Load a video file and/or thumbnail as appropriate to the settings and mode
+        /// </summary>
+        /// <param name="video">The PlaylistItem to load. Use null to clear the display.</param>
         public void CueVideoFile(PlaylistItem video=null)
         {
             _videoFile = video;
@@ -185,64 +175,33 @@ namespace Mooseware.ClipRunner
             }
         }
 
-       
-
         /// <summary>
-        /// Press the play button.
+        /// Stop any current video playback
         /// </summary>
-        ////public void StartVideoPlayback()
-        ////{
-        ////    // Always go back to the beginning of the video.
-        ////    _mediaPlayer.Position = 0.0f;
-        ////    _mediaPlayer.Play();
-
-        ////    ////System.Diagnostics.Debug.WriteLine("StartVideoPlayback: "
-        ////    ////    + " IsPlaying=" + _mediaPlayer.IsPlaying.ToString()
-        ////    ////    + " Time=" + _mediaPlayer.Time.ToString());
-
-        ////}
-
-
         public void StopVideoPlayback()
         {
-            //// THIS NEEDS TO BE STOP (I THINK)
-
-            ///_mediaPlayer.Stop();
             videoView.MediaPlayer.Stop();
-            ////_mediaPlayer.Pause();
-
-            ////System.Diagnostics.Debug.WriteLine("StopVideoPlayback: "
-            //// + " IsPlaying=" + _mediaPlayer.IsPlaying.ToString()
-            //// + " Time=" + _mediaPlayer.Time.ToString());
-
-
         }
 
+        /// <summary>
+        /// Does the video play have something that it's playing presently?
+        /// </summary>
         public bool IsVideoPlaying
         {
             get
             {
-                ///return _mediaPlayer.IsPlaying;
                 return videoView.MediaPlayer.IsPlaying;
             }
         }
-
-        ////public bool PlayFinished
-        ////{
-        ////    get { return _playFinished; }
-        ////}
 
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             if (_reallyCloseThisTime)
             {
-                ///if (_mediaPlayer.Media != null)
                 if (videoView.MediaPlayer.Media != null)
                 {
-                    ///_mediaPlayer.Media.Dispose();
                     videoView.MediaPlayer.Media.Dispose();
                 }
-                ///_mediaPlayer.Dispose();
                 videoView.MediaPlayer.Dispose();
                 _libVLC.Dispose();
             }
@@ -257,125 +216,26 @@ namespace Mooseware.ClipRunner
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             // Set up the media player UI components...
-            //_mediaPlayer = new LibVLCSharp.Shared.MediaPlayer(_libVLC);
-
-            //_mediaPlayer.EndReached += MediaPlayer_EndReached;
-            //_mediaPlayer.Playing += MediaPlayer_Playing;
-
             videoView.MediaPlayer = new LibVLCSharp.Shared.MediaPlayer(_libVLC);    //// _mediaPlayer;
 
         }
 
-        ////private void Heartbeat_Tick(object sender, EventArgs e)
-        ////{
-        ////    // TODO: Consider getting rid of this timer altogether and just using the main window timer to pull time remaining.
-        ////}
-
+        /// <summary>
+        /// The number of seconds remaining the the currently playing video
+        /// </summary>
         public int SecondsRemaining
         {
             get
             {
                 int theAnswer = 0;
-
-                ////if (_playFinished)
-                ////{
-                ////    _heartbeat.Stop();
-                ////}
-                ////else
-                ////{
-                ///if (_mediaPlayer.IsPlaying)
                 if (videoView.MediaPlayer.IsPlaying)
                 {
-                    ///var videoLength = _mediaPlayer.Length;
-                    ///var secondsRemaining = (videoLength * (1.0 - _mediaPlayer.Position)) / 1000.0;
                     var videoLength = videoView.MediaPlayer.Length;
                     var secondsRemaining = (videoLength * (1.0 - videoView.MediaPlayer.Position)) / 1000.0; TimeSpan remaining = TimeSpan.FromSeconds((double)secondsRemaining);
-
                     theAnswer = (int)(Math.Round(remaining.TotalSeconds, 0));
                 }
-                ////}
                 return theAnswer;
             }
         }
-
-        ////public void TempShowImage(string imageFilespec)
-        ////{
-        ////    if (imageFilespec.Length == 0)
-        ////    {
-        ////        this.videoView.Visibility = Visibility.Visible;
-        ////        this.previewOverlay.Visibility = Visibility.Hidden;
-        ////        this.previewOverlay.Source = null;
-        ////    }
-        ////    else
-        ////    {
-        ////        this.videoView.Visibility = Visibility.Hidden;
-        ////        this.previewOverlay.Visibility = Visibility.Visible;
-        ////        this.previewOverlay.Source = new BitmapImage(new Uri(imageFilespec));
-        ////    }
-        ////}
-
-        ////public int VideoLengthInSeconds
-        ////{
-        ////    get
-        ////    {
-        ////        int theAnswer = 0;
-        ////        var videoLength = _mediaPlayer.Length;
-
-        ////        if (videoLength >= 0)
-        ////        {
-        ////            theAnswer = (int)(Math.Round(videoLength / 1000.0, 0));
-        ////        }
-
-        ////        return theAnswer;
-        ////    }
-        ////}
-
-        ////public string StatusMessage
-        ////{
-        ////    get
-        ////    {
-        ////        string theAnswer;
-
-        ////        if (_playFinished)
-        ////        {
-        ////            theAnswer = "Playback has completed.";
-        ////        }
-        ////        else
-        ////        {
-        ////            if (_mediaPlayer.IsPlaying)
-        ////            {
-        ////                var videoLength = _mediaPlayer.Length;
-        ////                var secondsRemaining = (videoLength * (1.0 - _mediaPlayer.Position)) / 1000.0;
-        ////                TimeSpan remaining = TimeSpan.FromSeconds((double)secondsRemaining);
-
-        ////                theAnswer = "Playing video: " + remaining.ToString(@"m\:ss") + " remaining";
-        ////            }
-        ////            else
-        ////            {
-        ////                theAnswer = "Press play to start";
-        ////            }
-        ////        }
-        ////        return theAnswer;
-        ////    }
-        ////}
-
-        //private void MediaPlayer_Playing(Object sender, EventArgs e)
-        //{
-        //    ////_heartbeat.start();
-        //    _playFinished = false;
-        //    ///
-        //    ////if (_ImCuingHere)
-        //    ////{
-        //    ////    // Do the cuing up steps.
-        //    ////}
-        //}
-
-        //private void MediaPlayer_EndReached(object sender, EventArgs e)
-        //{
-        //    System.Diagnostics.Debug.WriteLine("...End reached.");
-
-        //    // Sentinel to avoid getting caught in a UI thread trap.
-        //    _playFinished = true;
-        //}
     }
 }
