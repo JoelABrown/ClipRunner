@@ -57,7 +57,6 @@ namespace Mooseware.ClipRunner
         {
             PreviewFilespec = string.Empty;
             SnapshotStatus = SnapshotOutcome.Undetermined;
-
             try
             {
                 // If this isn't the first snapshot then we need to clear the decks...
@@ -111,9 +110,8 @@ namespace Mooseware.ClipRunner
         {
             if (e.Time >= _targetTime && SnapshotStatus == SnapshotOutcome.Undetermined)
             {
-                PreviewFilespec = string.Empty;
-
                 string probablyUniqueFilespec = Path.Combine(Path.GetTempPath(), "ClipRunner-Pvw-" + Guid.NewGuid().ToString() + ".png");
+
                 // Take the snapshot and save it to the temporary file location...
                 if(_mediaPlayer.TakeSnapshot(0, probablyUniqueFilespec, 0, 0))
                 {

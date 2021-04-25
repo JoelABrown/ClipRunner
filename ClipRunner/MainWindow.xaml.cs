@@ -938,6 +938,7 @@ namespace Mooseware.ClipRunner
             bool canSavePlaylist;
             bool canRunVideo;
             bool canRemoveVideo = false;
+            bool canRefreshThumbnail = false;
             bool canMoveNext = false;
             bool canMovePrev = false;
 
@@ -953,6 +954,9 @@ namespace Mooseware.ClipRunner
                     // You can only remove items if there are any and one is selected.
                     canRemoveVideo = PlaylistItems.Items.Count > 0 && PlaylistItems.SelectedIndex >= 0;
 
+                    // Same for refreshing thumbnails.
+                    canRefreshThumbnail = canRemoveVideo;
+
                     // You can move to the next track if there is one.
                     canMoveNext = (LoadedPlayList.SubsequentTrack != null && !_playbackStarted);
 
@@ -962,6 +966,7 @@ namespace Mooseware.ClipRunner
                 }
 
                 PlaylistRemoveVideoButton.IsEnabled = canRemoveVideo;
+                RefreshThumbnailButton.IsEnabled = canRefreshThumbnail;
                 PlaylistSaveButton.IsEnabled = canSavePlaylist;
                 PlayListNext.IsEnabled = canMoveNext;
                 PlayListPrevious.IsEnabled = canMovePrev;
@@ -1103,6 +1108,20 @@ namespace Mooseware.ClipRunner
             else
             {
                 _videoViewport.CueVideoFile(null);
+            }
+        }
+
+        private void RefreshThumbnailButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (LoadedPlayList.IsNotEmpty)
+            {
+                LoadedPlayList.RefreshTrackPreview();
+                // Refresh the preview window if and as appropriate.
+                if (LocalConfiguration.Settings.CueNextVideo || (bool)CueNextVideoCheckbox.IsChecked)
+                {
+                    // Cue the video.
+                    _videoViewport.CueVideoFile(LoadedPlayList.CurrentTrack);
+                }
             }
         }
     }

@@ -134,7 +134,7 @@ namespace Mooseware.ClipRunner
                     previewRequired = false;
                 }
             }
-            // In the abscense of a valid file take the snap now...
+            // In the absense of a valid file take the snap now...
             if (previewRequired)
             {
                 string previewFilespec = string.Empty;
@@ -172,6 +172,53 @@ namespace Mooseware.ClipRunner
                 } while (previewFilespec.Length == 0);
                 // Make a note of what we got (or didn't)...
                 item.PreviewFile = previewFilespec;
+
+                _previewer.ThatWillDoPig();
+            }
+        }
+
+        /// <summary>
+        /// Refresh the preview thumbnail for the current track (or if it clearly doesn't have one, then take one)
+        /// </summary>
+        public void RefreshTrackPreview()
+        {
+            if (this.CurrentTrack != null)
+            {
+                string previewFilespec = string.Empty;
+                _previewer.TakeSnapshot(this.CurrentTrack.FullFilespec);
+                int pauses = 0;
+                // Wait for the snapshot to be taken...
+                do
+                {
+                    if (_previewer.SnapshotStatus == VideoPreviewer.SnapshotOutcome.Failed)
+                    {
+                        // It didn't work. Give up.
+                        break;
+                    }
+                    else
+                    {
+                        // Keep looking...
+                        previewFilespec = _previewer.PreviewFilespec;
+                        if (previewFilespec.Length == 0)
+                        {
+                            pauses++;
+                            if (pauses > 300)
+                            {
+                                // The future is taking too long...
+                                break;
+                            }
+                            // Wait a bit longer.
+                            System.Threading.Thread.Sleep(10);
+                        }
+                        else
+                        {
+                            // We're done.
+                            break;
+                        }
+                    }
+                } while (previewFilespec.Length == 0);
+                // Make a note of what we got (or didn't)...
+                this.CurrentTrack.PreviewFile = previewFilespec;
 
                 _previewer.ThatWillDoPig();
             }

@@ -224,6 +224,11 @@
                                 Margin="0,0,0,4"
                                 Content="Remove Video"
                                 Click="PlaylistRemoveVideoButton_Click" />
+                        <Button x:Name="RefreshThumbnailButton"
+                                Height="24"
+                                Margin="0,0,0,4"
+                                Content="Refresh Thumbnail"
+                                Click="RefreshThumbnailButton_Click" />
                     </StackPanel>
                 </Grid>
             </TabItem>
