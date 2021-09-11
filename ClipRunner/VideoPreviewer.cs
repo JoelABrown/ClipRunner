@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Threading.Tasks;
 using LibVLCSharp.Shared;
 
 namespace Mooseware.ClipRunner
@@ -21,6 +22,11 @@ namespace Mooseware.ClipRunner
         private bool disposedValue;
 
         /// <summary>
+        /// Sentinel to avoid repeating work in the media player's playback started event handler.
+        /// </summary>
+        private bool _ImSnapshottingHere = false;
+
+        /// <summary>
         /// The full path and file spec of the resulting video snapshot (.png format) SnapshotTaken and SnapshotSuccessful must be true for this to be set to a meaningful value.
         /// </summary>
         public string PreviewFilespec { get; private set; }
@@ -36,7 +42,7 @@ namespace Mooseware.ClipRunner
         public long VideoLengthInTicks { get; private set; }
 
         /// <summary>
-        /// How far into the video to scan before taking the snapshot (nominally about 1 second)
+        /// How far into the video to scan before taking the snapshot (nominally about 3 seconds)
         /// </summary>
         private long _targetTime = 0;
 
@@ -46,7 +52,29 @@ namespace Mooseware.ClipRunner
             _mediaPlayer = new MediaPlayer(_libVLC);
             _mediaPlayer.TimeChanged += MediaPlayer_TimeChanged;
             _mediaPlayer.SnapshotTaken += MediaPlayer_SnapshotTaken;
+            _mediaPlayer.Playing += MediaPlayer_Playing;
             SnapshotStatus = SnapshotOutcome.Undetermined;
+        }
+
+        private async void MediaPlayer_Playing(object sender, EventArgs e)
+        {
+            if (_ImSnapshottingHere)
+            {
+                _ImSnapshottingHere = false;
+
+                await Task.Run(() => _mediaPlayer.Pause());
+                VideoLengthInTicks = _mediaPlayer.Length;
+                if (VideoLengthInTicks == 0)
+                {
+                    VideoLengthInTicks = 1000;  // Assume 1 second for the sake of not dividing by zero.
+                }
+                // Go in 3 seconds but no more than half way.
+                _targetTime = (long)Math.Min(3000.0, (VideoLengthInTicks * 0.5));
+
+                // Set the target time (and hope it sticks soon)
+                await Task.Run(() => _mediaPlayer.Time = _targetTime);
+                await Task.Run(() => _mediaPlayer.SetPause(false)); // Resume.
+            }
         }
 
         /// <summary>
@@ -57,6 +85,7 @@ namespace Mooseware.ClipRunner
         {
             PreviewFilespec = string.Empty;
             SnapshotStatus = SnapshotOutcome.Undetermined;
+            _ImSnapshottingHere = true;
             try
             {
                 // If this isn't the first snapshot then we need to clear the decks...
@@ -69,15 +98,9 @@ namespace Mooseware.ClipRunner
                 _mediaPlayer.Media.AddOption(":input-fast-seek");
                 _mediaPlayer.Media.AddOption(":avcodec-hw=none");
 
-                VideoLengthInTicks = _mediaPlayer.Length;
-                if (VideoLengthInTicks == 0)
-                {
-                    VideoLengthInTicks = 1000;  // Assume 1 second for the sake of not dividing by zero.
-                }
-                // Go in 1 second but no more than half way.
-                _targetTime = (long)Math.Min(1000.0, (VideoLengthInTicks * 0.5));
-
-                _mediaPlayer.Play();
+                // Media won't load until you play (so length will be undeterminable)
+                // When the media starts playing, that's when the snapshot point can be set.
+                _mediaPlayer.Play();        
             }
             catch (IOException)
             {
@@ -98,15 +121,17 @@ namespace Mooseware.ClipRunner
             }
         }
 
-        private void MediaPlayer_SnapshotTaken(object sender, MediaPlayerSnapshotTakenEventArgs e)
+        private async void MediaPlayer_SnapshotTaken(object sender, MediaPlayerSnapshotTakenEventArgs e)
         {
+            _ImSnapshottingHere = false;
             if (e.Filename.Length > 0)
             {
                 PreviewFilespec = e.Filename;
+                await Task.Run(() => _mediaPlayer.Stop());
             }
         }
 
-        private void MediaPlayer_TimeChanged(object sender, MediaPlayerTimeChangedEventArgs e)
+        private async void MediaPlayer_TimeChanged(object sender, MediaPlayerTimeChangedEventArgs e)
         {
             if (e.Time >= _targetTime && SnapshotStatus == SnapshotOutcome.Undetermined)
             {
@@ -121,6 +146,11 @@ namespace Mooseware.ClipRunner
                 {
                     SnapshotStatus = SnapshotOutcome.Failed;
                 }
+            }
+            else
+            {
+                // We haven't caught up to the target point. Try to set it now...
+                await Task.Run(() => _mediaPlayer.Time = _targetTime);
             }
         }
 

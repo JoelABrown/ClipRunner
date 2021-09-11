@@ -378,7 +378,7 @@ namespace Mooseware.ClipRunner
                 }
                 else if ((bool)NextTake2Option.IsChecked)
                 {
-                    // Take 2, Preview 2 on ATEM
+                    // Take 2, Preview 1 on ATEM
                     _atemSwitcher.Take2Preview1();
                 }
                 else if ((bool)TakeMP1Option.IsChecked)
@@ -1044,6 +1044,18 @@ namespace Mooseware.ClipRunner
         {
             // Stop the video in the player...
             _videoViewport.StopVideoPlayback();
+
+            // Reset the ATEM program feed to something reasonable...
+            if ((bool)NextTake2Option.IsChecked)
+            {
+                // Take 2, Preview 1 on ATEM
+                _atemSwitcher.Take2Preview1();
+            }
+            else 
+            {
+                // Take 1, Preview 2 on ATEM
+                _atemSwitcher.Take1Preview2();
+            }
 
             // Stop the video playback activities (without invoking the When Done actions)
             CurrentRemainingLabel.Content = "0:00";
