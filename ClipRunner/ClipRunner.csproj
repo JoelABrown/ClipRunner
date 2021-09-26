@@ -16,6 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Remove="App.config" />
     <None Remove="noun_Video_2567867.png" />
     <None Remove="noun_Video_2567867_icon.png" />
   </ItemGroup>

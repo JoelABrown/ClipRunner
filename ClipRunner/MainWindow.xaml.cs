@@ -45,6 +45,11 @@ namespace Mooseware.ClipRunner
         private readonly Viewer _videoViewport = new();
 
         /// <summary>
+        /// The window where video preview images and other information overlays are displayed
+        /// </summary>
+        private readonly PreviewViewer _previewViewport = new();
+
+        /// <summary>
         /// The amount of time to wait between starting a video and cutting to the video on the ATEM
         /// </summary>
         private int _spoolUpDelayInMilliseconds;
@@ -90,6 +95,9 @@ namespace Mooseware.ClipRunner
             PlaylistFilespec = string.Empty;
 
             _videoViewport.Show();
+
+            _previewViewport.WindowState = WindowState.Minimized;
+            _previewViewport.Show();
 
             _initializing = false;
             SetCmdStatus();
@@ -147,6 +155,26 @@ namespace Mooseware.ClipRunner
             if (LocalConfiguration.Settings.CueNextVideo != Properties.Settings.Default.CueNextVideo)
             {
                 LocalConfiguration.Settings.CueNextVideo = Properties.Settings.Default.CueNextVideo;
+                dirty = true;
+            }
+            if (LocalConfiguration.Settings.UsePreviewWindow != Properties.Settings.Default.UsePreviewWindow)
+            {
+                LocalConfiguration.Settings.UsePreviewWindow = Properties.Settings.Default.UsePreviewWindow;
+                dirty = true;
+            }
+            if (LocalConfiguration.Settings.PreviewShowStatus != Properties.Settings.Default.PreviewShowStatus)
+            {
+                LocalConfiguration.Settings.PreviewShowStatus = Properties.Settings.Default.PreviewShowStatus;
+                dirty = true;
+            }
+            if (LocalConfiguration.Settings.PreviewShowFile != Properties.Settings.Default.PreviewShowFile)
+            {
+                LocalConfiguration.Settings.PreviewShowFile = Properties.Settings.Default.PreviewShowFile;
+                dirty = true;
+            }
+            if (LocalConfiguration.Settings.PreviewShowDetails != Properties.Settings.Default.PreviewShowDetails)
+            {
+                LocalConfiguration.Settings.PreviewShowDetails = Properties.Settings.Default.PreviewShowDetails;
                 dirty = true;
             }
             if (dirty)
@@ -236,10 +264,14 @@ namespace Mooseware.ClipRunner
                 // Figure out how long to wait...
                 _TimeToTakeTheClip = DateTime.Now.AddMilliseconds(_spoolUpDelayInMilliseconds);
                 _spoolup.Start();
+
             }
             
             // Update the display...
             UpdatePlaybackDisplay();
+
+            // Show what's next
+            UpdatePreviewViewer();
         }
 
         private void RefreshButton_Click(object sender, RoutedEventArgs e)
@@ -307,6 +339,8 @@ namespace Mooseware.ClipRunner
                 }
                 _displayUpdating = false;
 
+                UpdatePreviewViewer();
+
                 if (LoadedPlayList.SubsequentTrack != null)
                 {
                     NextContentFilespecLabel.Text = LoadedPlayList.SubsequentTrack.Name;
@@ -354,8 +388,9 @@ namespace Mooseware.ClipRunner
                     NextContentFilespecLabel.Text = string.Empty;
                     RunButton.IsEnabled = false;
                     StopButton.IsEnabled = false;
-                }
 
+                    UpdatePreviewViewer();
+                }
             }
             SetCmdStatus();
         }
@@ -407,11 +442,13 @@ namespace Mooseware.ClipRunner
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            LoadSettings();
+
             // Do an initial set of the display while async tasks percolate...
             UpdatePlaybackDisplay();
             SetPlaybackReadinessLedColour();
 
-            LoadSettings();
+            ////LoadSettings();
 
             // Load the current options into the Options tab...
             ShowOptions();
@@ -434,6 +471,10 @@ namespace Mooseware.ClipRunner
             AtemSpoolupDelayTextBox.Text = LocalConfiguration.Settings.SpoolupDelay.ToString(_singleDecimalFormat);
             CountdownWarningTextBox.Text = LocalConfiguration.Settings.CountdownWarning.ToString();
             CueNextVideoCheckbox.IsChecked = LocalConfiguration.Settings.CueNextVideo;
+            UsePreviewWindow.IsChecked = LocalConfiguration.Settings.UsePreviewWindow;
+            PreviewerShowStatus.IsChecked = LocalConfiguration.Settings.PreviewShowStatus;
+            PreviewerShowFile.IsChecked = LocalConfiguration.Settings.PreviewShowFile;
+            PreviewerShowDetails.IsChecked = LocalConfiguration.Settings.PreviewShowDetails;
         }
 
         private void Heartbeat_Tick(object sender, EventArgs e)
@@ -492,6 +533,7 @@ namespace Mooseware.ClipRunner
                     }
 
                     UpdatePlaybackDisplay();
+                    UpdatePreviewViewer();
                 }
             }
         }
@@ -542,6 +584,30 @@ namespace Mooseware.ClipRunner
             if (CueNextVideoCheckbox.IsChecked != LocalConfiguration.Settings.CueNextVideo)
             {
                 LocalConfiguration.Settings.CueNextVideo = (bool)CueNextVideoCheckbox.IsChecked;
+                anySettingChanged = true;
+            }
+
+            if (UsePreviewWindow.IsChecked != LocalConfiguration.Settings.UsePreviewWindow)
+            {
+                LocalConfiguration.Settings.UsePreviewWindow = (bool)UsePreviewWindow.IsChecked;
+                anySettingChanged = true;
+            }
+
+            if (PreviewerShowStatus.IsChecked != LocalConfiguration.Settings.PreviewShowStatus)
+            {
+                LocalConfiguration.Settings.PreviewShowStatus = (bool)PreviewerShowStatus.IsChecked;
+                anySettingChanged = true;
+            }
+
+            if (PreviewerShowFile.IsChecked != LocalConfiguration.Settings.PreviewShowFile)
+            {
+                LocalConfiguration.Settings.PreviewShowFile = (bool)PreviewerShowFile.IsChecked;
+                anySettingChanged = true;
+            }
+
+            if (PreviewerShowDetails.IsChecked != LocalConfiguration.Settings.PreviewShowDetails)
+            {
+                LocalConfiguration.Settings.PreviewShowDetails = (bool)PreviewerShowDetails.IsChecked;
                 anySettingChanged = true;
             }
 
@@ -859,6 +925,7 @@ namespace Mooseware.ClipRunner
                         // Clear any preview.
                         _videoViewport.CueVideoFile(null);
                     }
+
                 }
                 else
                 {
@@ -875,6 +942,10 @@ namespace Mooseware.ClipRunner
                 PlaylistItemWhenDoneTake1.IsChecked = true;
                 _videoViewport.CueVideoFile(null);
             }
+
+            // Update the preview accordingly.
+            UpdatePreviewViewer();
+
             SetCmdStatus();
         }
 
@@ -1005,6 +1076,7 @@ namespace Mooseware.ClipRunner
         {
             // Close the viewport if this main window is closing.
             _videoViewport.ShutDownViewer();
+            _previewViewport.ShutDownPreviewer();
         }
 
         private void WhenDoneOption_Checked(object sender, RoutedEventArgs e)
@@ -1037,6 +1109,8 @@ namespace Mooseware.ClipRunner
                 {
                     LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.NoAction;
                 }
+
+                UpdatePreviewViewer();
             }
         }
 
@@ -1121,6 +1195,8 @@ namespace Mooseware.ClipRunner
             {
                 _videoViewport.CueVideoFile(null);
             }
+
+            UpdatePreviewViewer();
         }
 
         private void RefreshThumbnailButton_Click(object sender, RoutedEventArgs e)
@@ -1133,6 +1209,89 @@ namespace Mooseware.ClipRunner
                 {
                     // Cue the video.
                     _videoViewport.CueVideoFile(LoadedPlayList.CurrentTrack);
+                }
+            }
+        }
+
+        private void UsePreviewWindow_Click(object sender, RoutedEventArgs e)
+        {
+            LocalConfiguration.Settings.UsePreviewWindow = (bool)UsePreviewWindow.IsChecked;
+            UpdatePreviewViewer();
+        }
+
+        private void PreviewerShowStatus_Click(object sender, RoutedEventArgs e)
+        {
+            LocalConfiguration.Settings.PreviewShowStatus = (bool)PreviewerShowStatus.IsChecked;
+            UpdatePreviewViewer();
+        }
+
+        private void PreviewerShowFile_Click(object sender, RoutedEventArgs e)
+        {
+            LocalConfiguration.Settings.PreviewShowFile = (bool)PreviewerShowFile.IsChecked;
+            UpdatePreviewViewer();
+        }
+
+        private void PreviewerShowDetails_Click(object sender, RoutedEventArgs e)
+        {
+            LocalConfiguration.Settings.PreviewShowDetails = (bool)PreviewerShowDetails.IsChecked;
+            UpdatePreviewViewer();
+        }
+
+        private void UpdatePreviewViewer()
+        {
+            // Is the viewer shown or "hidden" appropriately?  Change it if not.
+            if (LocalConfiguration.Settings.UsePreviewWindow && _previewViewport.Mode == PreviewViewer.PreviewerMode.Hidden)
+            {
+                _previewViewport.Mode = PreviewViewer.PreviewerMode.Visible;
+            }
+            else if (!LocalConfiguration.Settings.UsePreviewWindow && _previewViewport.Mode == PreviewViewer.PreviewerMode.Visible)
+            {
+                _previewViewport.Mode = PreviewViewer.PreviewerMode.Hidden;
+            }
+
+            _previewViewport.RecheckOverlayVisibility();
+
+            // What is the appropriate clip to preview?
+            if ((bool)CueNextVideoCheckbox.IsChecked || _videoViewport.IsVideoPlaying)
+            {
+                // Show the subsequent track with the status "NEXT"
+                if (LoadedPlayList.SubsequentTrack != null)
+                {
+                    // See if the track is already loaded...
+                    if (!LoadedPlayList.SubsequentTrack.FullFilespec.Equals(_previewViewport.CurrentVideoFilespec))
+                    {
+                        // Load it...
+                        _previewViewport.PreviewVideoFile(LoadedPlayList.SubsequentTrack);
+                        _previewViewport.ClipStatus = PreviewViewer.VideoStatus.Next;
+                    }
+                }
+                else
+                {
+                    // Nothing to show.
+                    if (_previewViewport.CurrentVideoFilespec.Length > 0)
+                    {
+                        _previewViewport.PreviewVideoFile(null);
+                        _previewViewport.ClipStatus = PreviewViewer.VideoStatus.Unavailable;
+                    }
+                }
+            }
+            else
+            {
+                // Show the current track with the status "CUED"
+                if (LoadedPlayList.CurrentTrack != null)
+                {
+                    _previewViewport.ClipStatus = PreviewViewer.VideoStatus.Cued;
+                    // Load it (or reload it) in case the When Done or playlist sequence has changed.
+                    _previewViewport.PreviewVideoFile(LoadedPlayList.CurrentTrack);
+                }
+                else
+                {
+                    // Nothing to show.
+                    if (_previewViewport.CurrentVideoFilespec.Length > 0)
+                    {
+                        _previewViewport.PreviewVideoFile(null);
+                        _previewViewport.ClipStatus = PreviewViewer.VideoStatus.Unavailable;
+                    }
                 }
             }
         }

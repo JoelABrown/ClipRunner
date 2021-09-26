@@ -18,6 +18,10 @@ namespace Mooseware.ClipRunner
         public string InputClipName { get; set; }
         public double SpoolupDelay { get; set; }
         public bool CueNextVideo { get; set; }
+        public bool UsePreviewWindow { get; set; }
+        public bool PreviewShowStatus { get; set; }
+        public bool PreviewShowFile { get; set; }
+        public bool PreviewShowDetails { get; set; }
 
         //public LocalSettings()
         //{

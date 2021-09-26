@@ -6,7 +6,7 @@
         xmlns:wpf="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
         xmlns:local="clr-namespace:Mooseware.ClipRunner"
         mc:Ignorable="d"
-        Title="Clip Runner Viewer" Height="450" Width="800"
+        Title="ClipRunner Playback Viewer" Height="450" Width="800"
         Closing="Window_Closing"
         Loaded="Window_Loaded">
     <Grid Background="#ff222222">

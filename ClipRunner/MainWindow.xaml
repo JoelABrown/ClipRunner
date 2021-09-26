@@ -827,13 +827,35 @@
                                              TextAlignment="Left" />
                                     <Label Content="Seconds" />
                                     <CheckBox x:Name="CueNextVideoCheckbox"
-                                              Content="Show Video Thumbnails"
+                                              Content="Show Video Thumbnails in Viewer"
                                               Margin="40,0,0,0"
                                               VerticalAlignment="Center"
                                               Checked="CueNextVideoCheckbox_Checked"
                                               Unchecked="CueNextVideoCheckbox_Unchecked" />
                                 </StackPanel>
                             </Grid>
+                        </GroupBox>
+                        <GroupBox Margin="10,0,0,0"
+                                  Header="Previewer Options">
+                            <StackPanel Orientation="Vertical"
+                                        Margin="6,0,0,0">
+                                <CheckBox x:Name="UsePreviewWindow"
+                                          Margin="0,5,0,5"
+                                          Content="Use Preview Window"
+                                          Click="UsePreviewWindow_Click" />
+                                <CheckBox x:Name="PreviewerShowStatus"
+                                          Margin="0,5,0,5"
+                                          Content="Show video status overlay"
+                                          Click="PreviewerShowStatus_Click" />
+                                <CheckBox x:Name="PreviewerShowFile"
+                                          Margin="0,5,0,5"
+                                          Content="Show video file name overlay"
+                                          Click="PreviewerShowFile_Click" />
+                                <CheckBox x:Name="PreviewerShowDetails"
+                                          Margin="0,5,0,5"
+                                          Content="Show video clip details overlay"
+                                          Click="PreviewerShowDetails_Click" />
+                            </StackPanel>
                         </GroupBox>
                     </StackPanel>
                     <Grid Grid.Row="1"
