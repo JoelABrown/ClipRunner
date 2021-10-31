@@ -840,13 +840,31 @@ namespace Mooseware.ClipRunner
             Microsoft.Win32.OpenFileDialog dlg = new();
             dlg.CheckFileExists = true;
             dlg.CheckPathExists = true;
-            dlg.Multiselect = false;
-            dlg.Title = "Clip Runner - Add a video clip";
+            dlg.Multiselect = true;
+            dlg.Title = "Clip Runner - Add video clip(s)";
             if ((bool)dlg.ShowDialog())
             {
                 using (new WaitCursor())
                 {
-                    LoadedPlayList.AppendTrack(dlg.FileName);
+                    int count = 0;
+
+                    // Load each one...
+                    foreach (var filespec in dlg.FileNames)
+                    {
+                        if (dlg.FileNames.Length == 1)
+                        {
+                            FileLoadingLabel.Content = "Loading file...";
+                            FileLoadingLabel.Refresh();
+                        }
+                        else
+                        {
+                            count++;
+                            FileLoadingLabel.Content = "Loading file " + count.ToString() + " of " + dlg.FileNames.Length.ToString() + "...";
+                            FileLoadingLabel.Refresh();
+                        }
+                        LoadedPlayList.AppendTrack(filespec);
+                    }
+                    FileLoadingLabel.Content = string.Empty;
                 }
             }
 
