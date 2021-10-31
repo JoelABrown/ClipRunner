@@ -83,7 +83,7 @@ namespace Mooseware.ClipRunner
                         ClipDetails.Foreground = _nextVideoForeground;
                         break;
                     case VideoStatus.Unavailable:
-                        VideoClipStateMessage.Text = "(no clip)";
+                        VideoClipStateMessage.Text = "(none)";
                         VideoClipStateMessage.Foreground = _unavailableForeground;
 
                         ClipFilespec.Foreground = _unavailableForeground;
@@ -96,6 +96,11 @@ namespace Mooseware.ClipRunner
                 RecheckOverlayVisibility();
             }
         }
+
+        /// <summary>
+        /// A note for message purposes how long the playlist is.  Set this from the main window every time the PlaylistItem is set.
+        /// </summary>
+        public int PlaylistLength { get; set; }
 
         /// <summary>
         /// The PlaylistItem to be played in the viewer window
@@ -124,10 +129,10 @@ namespace Mooseware.ClipRunner
                 // Show the preview file...
                 previewImage.Source = new BitmapImage(new Uri(_videoFile.PreviewFile));
                 // Set the overlay information...
-                ClipFilespec.Content = _videoFile.Name;
-                ClipDetails.Content = "Duration: " 
+                ClipFilespec.Text = _videoFile.Name;
+                ClipDetails.Text = "Duration: " 
                                     + TimeFromSeconds(_videoFile.LengthInSeconds) 
-                                    + " (Clip # " + _videoFile.Sequence.ToString() + ") "
+                                    + " [" + _videoFile.Sequence.ToString() + " of " + PlaylistLength.ToString() + "]"
                                     + " when done: " + _videoFile.WhenDoneCaption;
             }
             else
@@ -135,8 +140,15 @@ namespace Mooseware.ClipRunner
                 // Nothing to show...
                 previewImage.Source = null;
                 ClipStatus = VideoStatus.Unavailable;
-                ClipFilespec.Content = "There is no clip to preview.";
-                ClipDetails.Content = "There are no clips in the playlist or we've reached the end.";
+                ClipFilespec.Text = "There is no clip to preview.";
+                if (PlaylistLength > 0)
+                {
+                    ClipDetails.Text = "We've reached the end of the playlist.";
+                }
+                else
+                {
+                    ClipDetails.Text = "There are no clips in the playlist.";
+                }
             }
 
         }

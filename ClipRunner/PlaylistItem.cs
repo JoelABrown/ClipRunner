@@ -1,16 +1,18 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Mooseware.ClipRunner
 {
     [Serializable]
-    public class PlaylistItem 
+    public class PlaylistItem
     {
+        public enum RunAction
+        {
+            Normal,
+            Custom
+        }
+
         public enum WhenDoneAction
         {
             Take1Preview2,
@@ -22,9 +24,9 @@ namespace Mooseware.ClipRunner
         }
 
         public int Sequence { get; set; }
-        
+
         public string FullFilespec { get; set; }
-        
+
         public WhenDoneAction WhenDone { get; set; }
 
         public int LengthInSeconds { get; set; }
@@ -60,7 +62,20 @@ namespace Mooseware.ClipRunner
                 return result;
             }
         }
-        
+
+        public string WhenDoneMacroCaption
+        {
+            get
+            {
+                string result = string.Empty;
+                if (this.WhenDoneExecuteMacro && !this.WhenDoneMacroName.Equals("(none)"))
+                {
+                    result = "When done, run macro: " + WhenDoneMacroName;
+                }
+                return result;
+            }
+        }
+
         public string Name
         {
             get
@@ -72,11 +87,74 @@ namespace Mooseware.ClipRunner
 
         public string PreviewFile { get; set; }
 
+        public RunAction Run { get; set; }
+
+        public bool OnRunTakeClip { get; set; }
+
+        public bool OnRunRollClip { get; set; }
+
+        public bool OnRunExecuteMacro { get; set; }
+
+        public string OnRunMacroName { get; set; }
+
+        public bool WhenDoneExecuteMacro { get; set; }
+
+        public string WhenDoneMacroName { get; set; }
+
         public PlaylistItem()
         {
             // Apply the default.
             WhenDone = WhenDoneAction.Take1Preview2;
             PreviewFile = string.Empty;     // Until it is set explicitly.
+            Run = RunAction.Normal;
+            OnRunRollClip = true;
+            OnRunTakeClip = true;
+            OnRunMacroName = string.Empty;
+            WhenDoneMacroName = string.Empty;
+        }
+
+        public string OnRunCaption 
+        {
+            get
+            {
+                string result = string.Empty;
+                if (Run == RunAction.Normal)
+                {
+                    result = "Roll Clip, Take Clip (Normal)";
+                }
+                else
+                {
+                    List<string> actions = new();
+                    if (OnRunRollClip)
+                    {
+                        actions.Add("Roll Clip");
+                    }
+                    if (OnRunTakeClip)
+                    {
+                        actions.Add("Take Clip");
+                    }
+                    if (OnRunExecuteMacro && OnRunMacroName.Length > 0)
+                    {
+                        actions.Add("Macro: " + OnRunMacroName);
+                    }
+                    if (actions.Count > 0)
+                    {
+                        for (int i = 0; i < actions.Count; i++)
+                        {
+                            result += actions[i];
+                            if (i<actions.Count-1)
+                            {
+                                result += ", ";
+                            }
+                        }
+                    }
+                    else
+                    {
+                        result = "RUN: NO ACTIONS";
+                    }
+                }
+                return result;
+            }
         }
     }
 }

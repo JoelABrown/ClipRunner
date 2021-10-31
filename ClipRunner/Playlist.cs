@@ -107,7 +107,15 @@ namespace Mooseware.ClipRunner
             using (var shell = ShellObject.FromParsingName(fullFilespec))
             {
                 IShellProperty prop = shell.Properties.System.Media.Duration;
-                var t = (ulong)prop.ValueAsObject;
+                ulong t;
+                if (prop.ValueAsObject is null)
+                {
+                    t = 0;
+                }
+                else
+                {
+                    t = (ulong)prop.ValueAsObject;
+                }
                 newItem.LengthInSeconds = (int)Math.Round(TimeSpan.FromTicks((long)t).TotalSeconds, 0);
             }
 

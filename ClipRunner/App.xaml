@@ -17,6 +17,7 @@
                 <ResourceDictionary Source="Themes/Styles/CheckboxStyle.xaml" />
                 <ResourceDictionary Source="Themes/Styles/ListViewStyle.xaml" />
                 <ResourceDictionary Source="Themes/Styles/ScrollBarStyle.xaml" />
+                <ResourceDictionary Source="Themes/Styles/ComboBoxStyle.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

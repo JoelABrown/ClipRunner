@@ -2,6 +2,8 @@
 using Mooseware.ClipRunner.Controls;
 using Mooseware.ClipRunner.Themes.Styles;
 using System;
+using System.Collections.Generic;
+using System.Text;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -100,6 +102,7 @@ namespace Mooseware.ClipRunner
             _previewViewport.Show();
 
             _initializing = false;
+            FileLoadingLabel.Content = string.Empty;
             SetCmdStatus();
         }
 
@@ -185,6 +188,8 @@ namespace Mooseware.ClipRunner
 
         private void ConnectToAtem()
         {
+            List<string> macros = new();
+
             // Apply ATEM settings and start the switcher connection.
             _atemSwitcher = new Switcher(
                 LocalConfiguration.Settings.AtemIpAddress,
@@ -237,6 +242,8 @@ namespace Mooseware.ClipRunner
                 {
                     InputClipStatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
                 }
+
+                macros = _atemSwitcher.MacroNameList;
             }
             else
             {
@@ -248,23 +255,48 @@ namespace Mooseware.ClipRunner
                 InputClipStatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
             }
             SetPlaybackReadinessLedColour();
+
+
+            // TODO: Remove this superfluous fudged macro retrieval...
+            macros = _atemSwitcher.MacroNameList;
+
+            // Fill the macro combo boxes with the available macros...
+            RunMacroName.Items.Clear();
+            RunMacroName.Items.Add("(none)");
+            WhenDoneMacroName.Items.Clear();
+            WhenDoneMacroName.Items.Add("(none)");
+            foreach (var item in macros)
+            {
+                RunMacroName.Items.Add(item);
+                WhenDoneMacroName.Items.Add(item);
+            }
+            RunMacroName.SelectedIndex = 0;
+            WhenDoneMacroName.SelectedIndex = 0;
         }
 
         private void RunButton_Click(object sender, RoutedEventArgs e)
         {
             if (LoadedPlayList.IsNotEmpty)
             {
-                // Start a countdown timer so we can track video progress.
-                _heartbeat.Start();
+                if (LoadedPlayList.CurrentTrack.OnRunRollClip)
+                {
+                    // Start a countdown timer so we can track video progress.
+                    _heartbeat.Start();
 
-                // Start the video playback.
-                _videoViewport.PlayVideoFile(LoadedPlayList.CurrentTrack);
-
-                // Prepare to switch the video for the clip to the program source.
-                // Figure out how long to wait...
-                _TimeToTakeTheClip = DateTime.Now.AddMilliseconds(_spoolUpDelayInMilliseconds);
-                _spoolup.Start();
-
+                    // Start the video playback.
+                    _videoViewport.PlayVideoFile(LoadedPlayList.CurrentTrack);
+                }
+                if (LoadedPlayList.CurrentTrack.OnRunTakeClip)
+                {
+                    // Prepare to switch the video for the clip to the program source.
+                    // Figure out how long to wait...
+                    _TimeToTakeTheClip = DateTime.Now.AddMilliseconds(_spoolUpDelayInMilliseconds);
+                    _spoolup.Start();
+                }
+                if (LoadedPlayList.CurrentTrack.OnRunExecuteMacro)
+                {
+                    _atemSwitcher.RunMacro(LoadedPlayList.CurrentTrack.OnRunMacroName);
+                }
             }
             
             // Update the display...
@@ -310,8 +342,10 @@ namespace Mooseware.ClipRunner
             {
                 CurrentContentFilespecLabel.Text = LoadedPlayList.CurrentTrack.Name;
                 CurrentContentDurationLabel.Content = "Duration: " + TimeFromSeconds(LoadedPlayList.CurrentTrack.LengthInSeconds)
-                    + " [" + LoadedPlayList.CurrentTrack.Sequence.ToString() + " of " + LoadedPlayList.Tracks.Count.ToString() + "]";
+                    + " [" + LoadedPlayList.CurrentTrack.Sequence.ToString() + " of " + LoadedPlayList.Tracks.Count.ToString() + "]"
+                    + " " + LoadedPlayList.CurrentTrack.OnRunCaption; //// + " " + LoadedPlayList.CurrentTrack.WhenDoneMacroCaption;
                 CurrentRemainingLabel.Content = TimeFromSeconds(_videoViewport.SecondsRemaining);
+                WhenDoneMacroCaption.Text = LoadedPlayList.CurrentTrack.WhenDoneMacroCaption;
 
                 _displayUpdating = true;
                 switch (LoadedPlayList.CurrentTrack.WhenDone)
@@ -397,6 +431,10 @@ namespace Mooseware.ClipRunner
 
         private void RunEndOfClipAction()
         {
+            if (LoadedPlayList.CurrentTrack.WhenDoneExecuteMacro)
+            {
+                _atemSwitcher.RunMacro(LoadedPlayList.CurrentTrack.WhenDoneMacroName);
+            }
             if ((bool)NextNoActionOption.IsChecked)
             {
                 // Take no further action
@@ -926,12 +964,43 @@ namespace Mooseware.ClipRunner
                         _videoViewport.CueVideoFile(null);
                     }
 
+                    RunActionRollClip.IsChecked = LoadedPlayList.CurrentTrack.OnRunRollClip;
+                    RunActionTakeClip.IsChecked = LoadedPlayList.CurrentTrack.OnRunTakeClip;
+                    if (LoadedPlayList.CurrentTrack.Run == PlaylistItem.RunAction.Normal)
+                    {
+                        RunActionNormal.IsChecked = true;
+                        RunActionMacro.IsChecked = false;
+                    }
+                    else
+                    {
+                        RunActionCustom.IsChecked = true;
+                        RunActionMacro.IsChecked = RunMacroName.SelectedIndex > 0;
+                    }
+                    RunActionMacro.IsChecked = LoadedPlayList.CurrentTrack.OnRunExecuteMacro;
+                    if (RunMacroName.Items.Contains(LoadedPlayList.CurrentTrack.OnRunMacroName))
+                    {
+                        RunMacroName.SelectedItem = LoadedPlayList.CurrentTrack.OnRunMacroName;
+                    }
+                    else
+                    {
+                        RunMacroName.SelectedIndex = 0;
+                    }
+                    WhenDoneMacro.IsChecked = LoadedPlayList.CurrentTrack.WhenDoneExecuteMacro;
+                    if (WhenDoneMacroName.Items.Contains(LoadedPlayList.CurrentTrack.WhenDoneMacroName))
+                    {
+                        WhenDoneMacroName.SelectedItem = LoadedPlayList.CurrentTrack.WhenDoneMacroName;
+                    }
+                    else
+                    {
+                        WhenDoneMacroName.SelectedIndex = 0;
+                    }
                 }
                 else
                 {
                     PlaylistItemSequenceTextBox.Text = string.Empty;
                     VideoFileTextBox.Text = string.Empty;
                     PlaylistItemWhenDoneTake1.IsChecked = true;
+                    
                     _videoViewport.CueVideoFile(null);
                 }
             }
@@ -940,6 +1009,21 @@ namespace Mooseware.ClipRunner
                 PlaylistItemSequenceTextBox.Text = string.Empty;
                 VideoFileTextBox.Text = string.Empty;
                 PlaylistItemWhenDoneTake1.IsChecked = true;
+                RunActionNormal.IsChecked = true;
+                RunActionNormal.IsEnabled = false;
+                RunActionCustom.IsEnabled = false;
+                RunActionRollClip.IsChecked = true;
+                RunActionRollClip.IsEnabled = false;
+                RunActionTakeClip.IsChecked = true;
+                RunActionTakeClip.IsEnabled = false;
+                RunActionMacro.IsChecked = false;
+                RunActionMacro.IsEnabled = false;
+                RunMacroName.IsEnabled = false;
+                RunMacroName.SelectedIndex = 0;
+                WhenDoneMacro.IsChecked = false;
+                WhenDoneMacro.IsEnabled = false;
+                WhenDoneMacroName.IsEnabled = false;
+                WhenDoneMacroName.SelectedIndex = 0;
                 _videoViewport.CueVideoFile(null);
             }
 
@@ -1020,7 +1104,7 @@ namespace Mooseware.ClipRunner
 
                 canRunVideo = !_playbackStarted && LoadedPlayList.IsNotEmpty;
 
-                if (LoadedPlayList != null)
+                if (LoadedPlayList != null && LoadedPlayList.CurrentTrack != null)
                 {
                     // You can only remove items if there are any and one is selected.
                     canRemoveVideo = PlaylistItems.Items.Count > 0 && PlaylistItems.SelectedIndex >= 0;
@@ -1034,6 +1118,38 @@ namespace Mooseware.ClipRunner
                     // You can move to the previous track if there are any and we're not at the start of the list.
                     canMovePrev = (LoadedPlayList.IsNotEmpty
                                    && LoadedPlayList.CurrentTrack.Sequence > 1 && !_playbackStarted);
+
+                    // Run Actions and When Done Macro Action controls are a tangled web...
+                    RunActionNormal.IsEnabled = true;
+                    RunActionCustom.IsEnabled = true;
+                    RunActionRollClip.IsEnabled = true;
+                    RunActionTakeClip.IsEnabled = true;
+                    if (LoadedPlayList.CurrentTrack.Run == PlaylistItem.RunAction.Normal)
+                    {
+                        RunActionMacro.IsEnabled = false;
+                    }
+                    else
+                    {
+                        RunActionMacro.IsEnabled = true;
+                    }
+                    RunMacroName.IsEnabled = ((bool)RunActionMacro.IsEnabled && (bool)RunActionMacro.IsChecked);
+                    WhenDoneMacro.IsEnabled = true;
+                    WhenDoneMacroName.IsEnabled = (bool)WhenDoneMacro.IsChecked;
+                }
+                else
+                {
+                    RunActionNormal.IsChecked = true;
+                    RunActionNormal.IsEnabled = false;
+                    RunActionCustom.IsEnabled = false;
+                    RunActionRollClip.IsChecked = true;
+                    RunActionRollClip.IsEnabled = false;
+                    RunActionTakeClip.IsChecked = true;
+                    RunActionTakeClip.IsEnabled = false;
+                    RunActionMacro.IsChecked = false;
+                    RunActionMacro.IsEnabled = false;
+                    RunMacroName.IsEnabled = false;
+                    WhenDoneMacro.IsEnabled = false;
+                    WhenDoneMacroName.IsEnabled = false;
                 }
 
                 PlaylistRemoveVideoButton.IsEnabled = canRemoveVideo;
@@ -1263,6 +1379,7 @@ namespace Mooseware.ClipRunner
                         // Load it...
                         _previewViewport.PreviewVideoFile(LoadedPlayList.SubsequentTrack);
                         _previewViewport.ClipStatus = PreviewViewer.VideoStatus.Next;
+                        _previewViewport.PlaylistLength = LoadedPlayList.Tracks.Count;
                     }
                 }
                 else
@@ -1272,6 +1389,7 @@ namespace Mooseware.ClipRunner
                     {
                         _previewViewport.PreviewVideoFile(null);
                         _previewViewport.ClipStatus = PreviewViewer.VideoStatus.Unavailable;
+                        _previewViewport.PlaylistLength = LoadedPlayList.Tracks.Count;
                     }
                 }
             }
@@ -1283,6 +1401,7 @@ namespace Mooseware.ClipRunner
                     _previewViewport.ClipStatus = PreviewViewer.VideoStatus.Cued;
                     // Load it (or reload it) in case the When Done or playlist sequence has changed.
                     _previewViewport.PreviewVideoFile(LoadedPlayList.CurrentTrack);
+                    _previewViewport.PlaylistLength = LoadedPlayList.Tracks.Count;
                 }
                 else
                 {
@@ -1291,8 +1410,179 @@ namespace Mooseware.ClipRunner
                     {
                         _previewViewport.PreviewVideoFile(null);
                         _previewViewport.ClipStatus = PreviewViewer.VideoStatus.Unavailable;
+                        _previewViewport.PlaylistLength = LoadedPlayList.Tracks.Count;
                     }
                 }
+            }
+        }
+
+        private void RunActionRollClip_Click(object sender, RoutedEventArgs e)
+        {
+            if (LoadedPlayList.IsNotEmpty)
+            {
+                LoadedPlayList.CurrentTrack.OnRunRollClip = (bool)RunActionRollClip.IsChecked;
+                if (!_initializing)
+                {
+                    PlaylistItems.Items.Refresh();
+                }
+            }
+            UpdatePlaybackDisplay();
+        }
+
+        private void RunActionTakeClip_Click(object sender, RoutedEventArgs e)
+        {
+            if (LoadedPlayList.IsNotEmpty)
+            {
+                LoadedPlayList.CurrentTrack.OnRunTakeClip = (bool)RunActionTakeClip.IsChecked;
+                if (!_initializing)
+                {
+                    PlaylistItems.Items.Refresh();
+                }
+            }
+            UpdatePlaybackDisplay();
+        }
+
+        private void RunActionMacro_Click(object sender, RoutedEventArgs e)
+        {
+            if (LoadedPlayList.IsNotEmpty)
+            {
+                LoadedPlayList.CurrentTrack.OnRunExecuteMacro = (bool)RunActionMacro.IsChecked;
+                if (!_initializing)
+                {
+                    PlaylistItems.Items.Refresh();
+                }
+            }
+            UpdatePlaybackDisplay();
+        }
+
+        private void WhenDoneMacro_Click(object sender, RoutedEventArgs e)
+        {
+            if (LoadedPlayList.IsNotEmpty)
+            {
+                LoadedPlayList.CurrentTrack.WhenDoneExecuteMacro = (bool)WhenDoneMacro.IsChecked;
+                if (!_initializing)
+                {
+                    PlaylistItems.Items.Refresh();
+                }
+            }
+            UpdatePlaybackDisplay();
+        }
+
+        private void RunMacroName_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (LoadedPlayList.IsNotEmpty)
+            {
+                if (RunMacroName.SelectedIndex > 0)
+                {
+                    LoadedPlayList.CurrentTrack.OnRunMacroName = RunMacroName.SelectedItem.ToString();
+                }
+                else
+                {
+                    LoadedPlayList.CurrentTrack.OnRunMacroName = string.Empty;
+                }
+                if (!_initializing)
+                {
+                    PlaylistItems.Items.Refresh();
+                }
+            }
+            UpdatePlaybackDisplay();
+        }
+
+        private void WhenDoneMacroName_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (LoadedPlayList.IsNotEmpty)
+            {
+                if (WhenDoneMacroName.SelectedIndex > 0)
+                {
+                    LoadedPlayList.CurrentTrack.WhenDoneMacroName = WhenDoneMacroName.SelectedItem.ToString();
+                }
+                else
+                {
+                    LoadedPlayList.CurrentTrack.WhenDoneMacroName = string.Empty;
+                }
+                if (!_initializing)
+                {
+                    PlaylistItems.Items.Refresh();
+                }
+            }
+            UpdatePlaybackDisplay();
+        }
+
+        private void RunActionNormal_Checked(object sender, RoutedEventArgs e)
+        {
+            RunActionClick(PlaylistItem.RunAction.Normal);
+        }
+
+        private void RunActionCustom_Checked(object sender, RoutedEventArgs e)
+        {
+            RunActionClick(PlaylistItem.RunAction.Custom);
+        }
+
+        private void RunActionClick(PlaylistItem.RunAction selectedAction)
+        {
+            if (!_initializing)
+            {
+                if (LoadedPlayList.IsNotEmpty)
+                {
+                    LoadedPlayList.CurrentTrack.Run = selectedAction;
+                    if (selectedAction == PlaylistItem.RunAction.Normal && (bool)RunActionMacro.IsChecked)
+                    {
+                        RunActionMacro.IsChecked = false;
+                    }
+                    if (!_initializing)
+                    {
+                        PlaylistItems.Items.Refresh();
+                    }
+                }
+                UpdatePlaybackDisplay();
+            }
+        }
+
+        private void Grid_DragOver(object sender, DragEventArgs e)
+        {
+            if (e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+               e.Effects = DragDropEffects.Copy;
+            }
+            else
+            {
+                e.Effects = DragDropEffects.None;
+            }
+        }
+
+        private void Grid_Drop(object sender, DragEventArgs e)
+        {
+            if (e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop))
+            {
+                // Get the list of file(s) being dropped...
+                string[] droppedFiles = (string[])e.Data.GetData(DataFormats.FileDrop);
+                int count = 0;
+
+                using (new WaitCursor())
+                {
+                    // Load each one...
+                    foreach (var filespec in droppedFiles)
+                    {
+                        if (droppedFiles.Length == 1)
+                        {
+                            FileLoadingLabel.Content = "Loading file...";
+                            FileLoadingLabel.Refresh();
+                        }
+                        else
+                        {
+                            count++;
+                            FileLoadingLabel.Content = "Loading file " + count.ToString() + " of " + droppedFiles.Length.ToString() + "...";
+                            FileLoadingLabel.Refresh();
+                        }
+                        LoadedPlayList.AppendTrack(filespec);
+                    }
+                }
+                FileLoadingLabel.Content = string.Empty;
+
+                // Show and then pick the last just-added track
+                RefreshPlaylistDisplay();
+                PlaylistItems.SelectedIndex = PlaylistItems.Items.Count - 1;
+                UpdatePlaybackDisplay();
             }
         }
     }

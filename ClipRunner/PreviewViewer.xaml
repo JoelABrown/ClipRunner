@@ -26,12 +26,12 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <TextBlock x:Name="VideoClipStateMessage"
-                   Grid.Row="0"
-                   Padding="{Binding RelativeSource={x:Static RelativeSource.Self}, Path=FontSize}"
-                   FontWeight="Bold"
-                   Foreground="#ffffffff"
-                   Text="(no clip)"
-                   Visibility="Visible">
+                       Grid.Row="0"
+                       Padding="{Binding RelativeSource={x:Static RelativeSource.Self}, Path=FontSize}"
+                       FontWeight="Bold"
+                       Foreground="#ffffffff"
+                       Text="(none)"
+                       Visibility="Visible">
                 <TextBlock.FontSize>
                     <MultiBinding Converter="{StaticResource FontSizeConverter}">
                         <Binding RelativeSource="{RelativeSource AncestorType=Window}"
@@ -45,11 +45,11 @@
                         <GradientStop Color="#00000000"
                                       Offset="0" />
                         <GradientStop Color="#77000000"
-                                      Offset="0.05" />
+                                      Offset="0.10" />
                         <GradientStop Color="#77000000"
-                                      Offset="0.35" />
-                        <GradientStop Color="#00000000"
-                                      Offset="0.4" />
+                                      Offset="0.20" />
+                        <GradientStop Color="#00000000" 
+                                      Offset="0.30" />
                     </LinearGradientBrush>
                 </TextBlock.Background>
                 <TextBlock.OpacityMask>
@@ -68,20 +68,25 @@
             </TextBlock>
             <StackPanel Grid.Row="2"
                         Height="Auto"
+                        Orientation="Horizontal">
+                <FrameworkElement Name="leftMargin"
+                                  Width="{Binding ElementName=VideoClipStateMessage, Path=FontSize}"></FrameworkElement>
+            <StackPanel Grid.Row="2"
+                        Height="Auto"
                         Orientation="Vertical">
-                <Label x:Name="ClipFilespec"
+                <TextBlock x:Name="ClipFilespec"
                        Visibility="Visible"
-                       Margin="40,0,10,0"
+                       Margin="0,0,10,0"
                        Foreground="#ffffffff"
-                       Content="(There is no clip to preview.)">
-                    <Label.FontSize>
+                       Text="(There is no clip to preview.)">
+                    <TextBlock.FontSize>
                         <MultiBinding Converter="{StaticResource FontSizeConverter}">
                             <Binding RelativeSource="{RelativeSource AncestorType=Window}"
                                      Path="ActualHeight" />
                             <Binding  Source="20" />
                         </MultiBinding>
-                    </Label.FontSize>
-                    <Label.Effect>
+                    </TextBlock.FontSize>
+                    <TextBlock.Effect>
                         <DropShadowEffect ShadowDepth="0"
                                           Opacity="1"
                                           Color="#000000">
@@ -93,20 +98,21 @@
                                 </MultiBinding>
                             </DropShadowEffect.BlurRadius>
                         </DropShadowEffect>
-                    </Label.Effect>
-                </Label>
-                <Label x:Name="ClipDetails"
-                       Visibility="Visible"
-                       Margin="40,0,10,0"
-                       Content="Duration: 99:59  (clip n of m)  when done: [action]">
-                    <Label.FontSize>
+                    </TextBlock.Effect>
+                </TextBlock>
+                <TextBlock x:Name="ClipDetails"
+                           Visibility="Visible"
+                           Margin="0,0,10,0"
+                           Foreground="#ffffffff"
+                           Text="Duration: 99:59  (clip n of m)  when done: [action]">
+                    <TextBlock.FontSize>
                         <MultiBinding Converter="{StaticResource FontSizeConverter}">
                             <Binding RelativeSource="{RelativeSource AncestorType=Window}"
                                      Path="ActualHeight" />
                             <Binding  Source="16" />
                         </MultiBinding>
-                    </Label.FontSize>
-                    <Label.Effect>
+                    </TextBlock.FontSize>
+                    <TextBlock.Effect>
                         <DropShadowEffect ShadowDepth="0"
                                           Opacity="1"
                                           Color="#000000">
@@ -118,9 +124,11 @@
                                 </MultiBinding>
                             </DropShadowEffect.BlurRadius>
                         </DropShadowEffect>
-                    </Label.Effect>
-                </Label>
+                    </TextBlock.Effect>
+                </TextBlock>
             </StackPanel>
+            </StackPanel>
+
             <Label Grid.Row="3"
                    Content="Dynamicaly Sizable Placeholder"
                    Foreground="#00ffffff">

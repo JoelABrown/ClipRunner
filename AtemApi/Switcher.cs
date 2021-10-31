@@ -31,6 +31,8 @@ namespace Mooseware.ClipRunner.AtemApi
 		private readonly long _inputMp2Id;
 		private readonly long _inputClipId;
 
+		private List<Macro> _macros;
+
 		public Switcher(string atemIpAddress = "192.168.1.240", string input1 = "CAM1", string input2 = "CAM2",
 			string inputMp1 = "MP1", string inputMp2="MP2", string inputClip= "PC4")
 		{
@@ -90,6 +92,7 @@ namespace Mooseware.ClipRunner.AtemApi
 				}
 			}
 
+			_macros = new List<Macro>();
 			if (IsReady)
 			{
 				// Get a switcher object for operating the switcher...
@@ -157,10 +160,31 @@ namespace Mooseware.ClipRunner.AtemApi
 						}
 					}
 				}
+
+				_macros = _atem.Macros;
 			}
+
+
+            // TODO: REMOVE THE FUDGED MACRO DATA....
+            //Macro fudge = new Macro
+            //{
+            //    Index = 1,
+            //    Name = "PiP-6-3x4-TopLeft",
+            //    Description = "This is totally made up."
+            //};
+            //_macros.Add(fudge);
+            //fudge = new Macro
+            //{
+            //    Index = 4,
+            //    Name = "PiP-OFF",
+            //    Description = "This is totally made up also."
+            //};
+            //_macros.Add(fudge);
+
+
         }
 
-		public void Take1Preview2()
+        public void Take1Preview2()
 		{
 			// Take 1 / Preview 2, as long as the switcher and both of these inputs are ready.
 			if (IsReady && Input1Ready && Input2Ready)
@@ -223,12 +247,45 @@ namespace Mooseware.ClipRunner.AtemApi
 					input.GetInputId(out long inputId);
 					input.GetPortType(out _BMDSwitcherPortType portType);
 
-					results.Add("Short name=[" + shortName + "] InputId=[" + inputId.ToString() + "] "
-						+ "PortType=[" + portType.ToString() + "] (" + ((long)portType).ToString() + ")");
+					if (shortName != null && shortName.Length > 0)
+					{
+						results.Add("Short name=[" + shortName + "] InputId=[" + inputId.ToString() + "] "
+							+ "PortType=[" + portType.ToString() + "] (" + ((long)portType).ToString() + ")");
+                    }
 				}
 
 				return results;
 			}
 		}
+
+		public void RunMacro(string macroName)
+        {
+			if (IsReady)
+			{
+				foreach (var macro in _macros)
+				{
+					if (macro.Name.Equals(macroName))
+					{
+						_atem.RunMacro(macro.Index);
+						break;
+					}
+				}
+			}
+        }
+
+		public List<string> MacroNameList
+        {
+			get
+            {
+				List<string> result = new List<string>();
+
+                foreach (var item in _macros)
+                {
+					result.Add(item.Name);
+                }
+				
+				return result;
+            }
+        }
 	}
 }
