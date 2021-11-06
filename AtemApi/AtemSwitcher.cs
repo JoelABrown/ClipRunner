@@ -10,12 +10,12 @@ namespace Mooseware.ClipRunner.AtemApi
     {
 		private readonly IBMDSwitcher switcher;
 
-		public AtemSwitcher(IBMDSwitcher switcher)
+        public AtemSwitcher(IBMDSwitcher switcher)
 		{
 			this.switcher = switcher;
-		}
+        }
 
-		public IEnumerable<IBMDSwitcherMixEffectBlock> MixEffectBlocks
+        public IEnumerable<IBMDSwitcherMixEffectBlock> MixEffectBlocks
 		{
 			get
 			{
@@ -68,13 +68,14 @@ namespace Mooseware.ClipRunner.AtemApi
             }
         }
 
+        // TODO: Clean this up...
         public string TempGetAuxOut()
         {
-            string result = string.Empty;
+            string result;  // = string.Empty;
 
-            //IBMDSwitcherInputAux switcherInputAux = (IBMDSwitcherInputAux)switcher;
-            //switcherInputAux.GetInputSource(out long inputType);
-            //result = inputType.ToString();
+            IBMDSwitcherInputAux switcherInputAux = (IBMDSwitcherInputAux)switcher;
+            switcherInputAux.GetInputSource(out long inputType);
+            result = inputType.ToString();
 
             IBMDSwitcherInput switcherInput = (IBMDSwitcherInput)switcher;
             switcherInput.GetAvailableExternalPortTypes(out _BMDSwitcherExternalPortType type);
@@ -88,28 +89,6 @@ namespace Mooseware.ClipRunner.AtemApi
             // Use the index
             IBMDSwitcherMacroControl switcherMacroControl = (IBMDSwitcherMacroControl)switcher;
             switcherMacroControl.Run(macroIndex);
-
-            ////public int RunMacro(uint index)
-            ////{
-            ////	this.Connect();
-            ////	IBMDSwitcherMacroControl switcherMacroControl = (IBMDSwitcherMacroControl)this.switcher;
-            ////	switcherMacroControl.Run(index);
-            ////}
-
-            //switcher.CreateIterator(typeof(IBMDSwitcherMacroPool).GUID, out IntPtr macroIteratorPtr);
-            //if (!(Marshal.GetObjectForIUnknown(macroIteratorPtr) is IBMDSwitcherMacroPool))
-            //            {
-            //	yield break;
-            //            }
-            //// Scan through all the macros
-            //while (true)
-            //            {
-            //	macroIteratorPtr.Nex
-            //            }
-            //foreach (var macro in 
-            //{
-
-            //}
         }
 
         public List<Macro> Macros

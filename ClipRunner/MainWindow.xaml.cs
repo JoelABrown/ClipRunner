@@ -262,8 +262,8 @@ namespace Mooseware.ClipRunner
             SetPlaybackReadinessLedColour();
 
 
-            // TODO: Remove this superfluous fudged macro retrieval...
-            macros = _atemSwitcher.MacroNameList;
+            ////// TODO: Remove this superfluous fudged macro retrieval...
+            ////macros = _atemSwitcher.MacroNameList;
 
             // Fill the macro combo boxes with the available macros...
             RunMacroName.Items.Clear();
