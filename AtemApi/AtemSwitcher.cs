@@ -68,6 +68,21 @@ namespace Mooseware.ClipRunner.AtemApi
             }
         }
 
+        public string TempGetAuxOut()
+        {
+            string result = string.Empty;
+
+            //IBMDSwitcherInputAux switcherInputAux = (IBMDSwitcherInputAux)switcher;
+            //switcherInputAux.GetInputSource(out long inputType);
+            //result = inputType.ToString();
+
+            IBMDSwitcherInput switcherInput = (IBMDSwitcherInput)switcher;
+            switcherInput.GetAvailableExternalPortTypes(out _BMDSwitcherExternalPortType type);
+            result = type.ToString();
+
+            return result;
+        }
+
 		public void RunMacro(uint macroIndex)
         {
             // Use the index

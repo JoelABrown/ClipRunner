@@ -101,6 +101,11 @@ namespace Mooseware.ClipRunner
             _previewViewport.WindowState = WindowState.Minimized;
             _previewViewport.Show();
 
+
+            // TODO: Remove of fix this countdown window launching code...
+            CountdownControl junk = new();
+            junk.Show();
+
             _initializing = false;
             FileLoadingLabel.Content = string.Empty;
             SetCmdStatus();

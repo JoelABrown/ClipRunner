@@ -287,5 +287,10 @@ namespace Mooseware.ClipRunner.AtemApi
 				return result;
             }
         }
+
+		public string TempGetAuxOut()
+        {
+			return _atem.TempGetAuxOut();
+        }
 	}
 }

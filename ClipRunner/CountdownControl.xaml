@@ -1,0 +1,31 @@
+﻿<Window x:Class="Mooseware.ClipRunner.CountdownControl"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:Mooseware.ClipRunner"
+        mc:Ignorable="d"
+        Title="CountdownControl"
+        Height="450"
+        Width="800"
+        Loaded="Window_Loaded">
+    <Grid>
+        <Button x:Name="ToggleCountdownButton"
+                Content="Button"
+                HorizontalAlignment="Left"
+                Margin="104,50,0,0"
+                VerticalAlignment="Top"
+                Width="99"
+                Height="38"
+                Click="ToggleCountdownButton_Click" />
+        <Label x:Name="TempResultLabel"
+               Content="Label"
+               HorizontalAlignment="Left"
+               Height="29"
+               Margin="230,56,0,0"
+               VerticalAlignment="Top"
+               Width="483"
+               Foreground="Black" />
+
+    </Grid>
+</Window>
