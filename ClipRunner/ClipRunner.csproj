@@ -5,7 +5,7 @@
     <TargetFramework>net5.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <RootNamespace>Mooseware.ClipRunner</RootNamespace>
-    <ApplicationIcon>Resources\ClipRunner.ico</ApplicationIcon>
+    <ApplicationIcon>ClipRunner2.ico</ApplicationIcon>
     <GenerateAssemblyConfigurationAttribute>false</GenerateAssemblyConfigurationAttribute>
     <GenerateAssemblyDescriptionAttribute>false</GenerateAssemblyDescriptionAttribute>
     <GenerateAssemblyProductAttribute>false</GenerateAssemblyProductAttribute>
@@ -19,6 +19,14 @@
     <None Remove="App.config" />
     <None Remove="noun_Video_2567867.png" />
     <None Remove="noun_Video_2567867_icon.png" />
+    <None Remove="Resources\Add-Clip-Button-Icon.png" />
+    <None Remove="Resources\ClipRunner2Icon.png" />
+    <None Remove="Resources\New-Playlist-Button-Icon.png" />
+    <None Remove="Resources\Open-Playlist-Button-Icon.png" />
+    <None Remove="Resources\Refresh-Thumbnail-Button-Icon.png" />
+    <None Remove="Resources\Remove-Clip-Button-Icon.png" />
+    <None Remove="Resources\Save-As-Playlist-Button-Icon.png" />
+    <None Remove="Resources\Save-Playlist-Button-Icon.png" />
   </ItemGroup>
 
   <ItemGroup>
@@ -38,7 +46,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Resource Include="Resources\Add-Clip-Button-Icon.png" />
+    <Resource Include="Resources\ClipRunner2Icon.png" />
+    <Resource Include="Resources\New-Playlist-Button-Icon.png" />
     <Resource Include="Resources\noun_Video_2567867_icon.png" />
+    <Resource Include="Resources\Open-Playlist-Button-Icon.png" />
+    <Resource Include="Resources\Refresh-Thumbnail-Button-Icon.png" />
+    <Resource Include="Resources\Remove-Clip-Button-Icon.png" />
+    <Resource Include="Resources\Save-As-Playlist-Button-Icon.png" />
+    <Resource Include="Resources\Save-Playlist-Button-Icon.png" />
   </ItemGroup>
 
   <ItemGroup>

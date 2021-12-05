@@ -184,25 +184,6 @@ namespace Mooseware.ClipRunner.AtemApi
 
                 _macros = _atem.Macros;
             }
-
-
-            // TODO: REMOVE THE FUDGED MACRO DATA....
-            //Macro fudge = new Macro
-            //{
-            //    Index = 1,
-            //    Name = "PiP-6-3x4-TopLeft",
-            //    Description = "This is totally made up."
-            //};
-            //_macros.Add(fudge);
-            //fudge = new Macro
-            //{
-            //    Index = 4,
-            //    Name = "PiP-OFF",
-            //    Description = "This is totally made up also."
-            //};
-            //_macros.Add(fudge);
-
-
         }
 
         public void Take1Preview2()

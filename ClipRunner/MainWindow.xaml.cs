@@ -101,11 +101,6 @@ namespace Mooseware.ClipRunner
             _previewViewport.WindowState = WindowState.Minimized;
             _previewViewport.Show();
 
-
-            // TODO: Remove of fix this countdown window launching code...
-            CountdownControl junk = new();
-            junk.Show();
-
             _initializing = false;
             FileLoadingLabel.Content = string.Empty;
             SetCmdStatus();
@@ -260,10 +255,6 @@ namespace Mooseware.ClipRunner
                 InputClipStatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Red;
             }
             SetPlaybackReadinessLedColour();
-
-
-            ////// TODO: Remove this superfluous fudged macro retrieval...
-            ////macros = _atemSwitcher.MacroNameList;
 
             // Fill the macro combo boxes with the available macros...
             RunMacroName.Items.Clear();
