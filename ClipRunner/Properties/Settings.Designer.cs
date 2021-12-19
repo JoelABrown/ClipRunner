@@ -166,5 +166,14 @@ namespace Mooseware.ClipRunner.Properties {
                 return ((bool)(this["PreviewShowDetails"]));
             }
         }
+        
+        [global::System.Configuration.ApplicationScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool ThumbnailsInViewer {
+            get {
+                return ((bool)(this["ThumbnailsInViewer"]));
+            }
+        }
     }
 }

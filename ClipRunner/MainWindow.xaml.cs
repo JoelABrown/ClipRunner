@@ -155,32 +155,32 @@ namespace Mooseware.ClipRunner
                 LocalConfiguration.Settings.CountdownWarning = Properties.Settings.Default.CountdownWarning;
                 dirty = true;
             }
-            if (LocalConfiguration.Settings.CueNextVideo != Properties.Settings.Default.CueNextVideo)
-            {
-                LocalConfiguration.Settings.CueNextVideo = Properties.Settings.Default.CueNextVideo;
-                dirty = true;
-            }
-            if (LocalConfiguration.Settings.UsePreviewWindow != Properties.Settings.Default.UsePreviewWindow)
-            {
-                LocalConfiguration.Settings.UsePreviewWindow = Properties.Settings.Default.UsePreviewWindow;
-                dirty = true;
-            }
-            if (LocalConfiguration.Settings.PreviewShowStatus != Properties.Settings.Default.PreviewShowStatus)
-            {
-                LocalConfiguration.Settings.PreviewShowStatus = Properties.Settings.Default.PreviewShowStatus;
-                dirty = true;
-            }
-            if (LocalConfiguration.Settings.PreviewShowFile != Properties.Settings.Default.PreviewShowFile)
-            {
-                LocalConfiguration.Settings.PreviewShowFile = Properties.Settings.Default.PreviewShowFile;
-                dirty = true;
-            }
-            if (LocalConfiguration.Settings.PreviewShowDetails != Properties.Settings.Default.PreviewShowDetails)
-            {
-                LocalConfiguration.Settings.PreviewShowDetails = Properties.Settings.Default.PreviewShowDetails;
-                dirty = true;
-            }
-            if (dirty)
+            //if (LocalConfiguration.Settings.CueNextVideo != Properties.Settings.Default.CueNextVideo)
+            //{
+            //    LocalConfiguration.Settings.CueNextVideo = Properties.Settings.Default.CueNextVideo;
+            //    dirty = true;
+            //}
+            //if (LocalConfiguration.Settings.UsePreviewWindow != Properties.Settings.Default.UsePreviewWindow)
+            //{
+            //    LocalConfiguration.Settings.UsePreviewWindow = Properties.Settings.Default.UsePreviewWindow;
+            //    dirty = true;
+            //}
+            //if (LocalConfiguration.Settings.PreviewShowStatus != Properties.Settings.Default.PreviewShowStatus)
+            //{
+            //    LocalConfiguration.Settings.PreviewShowStatus = Properties.Settings.Default.PreviewShowStatus;
+            //    dirty = true;
+            //}
+            //if (LocalConfiguration.Settings.PreviewShowFile != Properties.Settings.Default.PreviewShowFile)
+            //{
+            //    LocalConfiguration.Settings.PreviewShowFile = Properties.Settings.Default.PreviewShowFile;
+            //    dirty = true;
+            //}
+            //if (LocalConfiguration.Settings.PreviewShowDetails != Properties.Settings.Default.PreviewShowDetails)
+            //{
+            //    LocalConfiguration.Settings.PreviewShowDetails = Properties.Settings.Default.PreviewShowDetails;
+            //    dirty = true;
+            //}
+             if (dirty)
             {
                 LocalConfiguration.Save();
             }
@@ -1302,13 +1302,13 @@ namespace Mooseware.ClipRunner
 
         private void CueNextVideoCheckbox_Checked(object sender, RoutedEventArgs e)
         {
-            LocalConfiguration.Settings.CueNextVideo = true;
+            //LocalConfiguration.Settings.CueNextVideo = true;
             ApplyCueNextVideoSetting();
         }
 
         private void CueNextVideoCheckbox_Unchecked(object sender, RoutedEventArgs e)
         {
-            LocalConfiguration.Settings.CueNextVideo = false;
+            //LocalConfiguration.Settings.CueNextVideo = false;
             ApplyCueNextVideoSetting();
         }
 
