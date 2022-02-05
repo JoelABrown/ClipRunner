@@ -798,10 +798,17 @@ namespace Mooseware.ClipRunner
 
         private bool AskForPlaylistFilespec()
         {
+            // If the playlist has no name yet, then give it a default based on the description, if any...
+            string defaultFilename = PlaylistFilespec;
+            if (PlaylistFilespec.Length == 0 && PlaylistNameTextBox.Text.Trim().Length > 0)
+            {
+                // Replace any illegal filename characters with an underscore.
+                defaultFilename = string.Join("_", PlaylistNameTextBox.Text.Trim().Split(System.IO.Path.GetInvalidFileNameChars()));
+            }
             Microsoft.Win32.SaveFileDialog dlg = new();
             dlg.CheckPathExists = true;
             dlg.DefaultExt = ".crplay";
-            dlg.FileName = PlaylistFilespec;
+            dlg.FileName = defaultFilename;
             dlg.Filter = "ClipRunner Playlist Files|*.crplay|All Files|*.*";
             dlg.AddExtension = true;
             dlg.OverwritePrompt = true;
@@ -825,6 +832,14 @@ namespace Mooseware.ClipRunner
             {
                 // Make a note of what the full filespec is so that the playlist can be re-based when deserialized.
                 LoadedPlayList.LastSavedFilespec = PlaylistFilespec;
+
+                // If the playlist has no description, then default it to the base name of the file.
+                if (LoadedPlayList.Name == null || LoadedPlayList.Name.Length == 0)
+                {
+                    string baseFileName = System.IO.Path.GetFileNameWithoutExtension(PlaylistFilespec);
+                    LoadedPlayList.Name = baseFileName;
+                    PlaylistNameTextBox.Text = LoadedPlayList.Name;
+                }
 
                 // Save the playlist file
                 XmlFileHandler.WriteToXmlFile<Playlist>(PlaylistFilespec, LoadedPlayList);
