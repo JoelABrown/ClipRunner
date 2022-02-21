@@ -824,6 +824,7 @@
                 <Grid Margin="10,5,10,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -991,47 +992,54 @@
                             </StackPanel>
                         </Grid>
                     </GroupBox>
-                    <StackPanel Grid.Row="0"
-                                Grid.Column="1"
-                                Orientation="Vertical">
-                        <GroupBox Grid.Row="1"
-                                  Margin="10,0,0,0"
-                                  Header="Playback Options">
-                            <Grid Margin="0,5,5,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="130" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <Label Grid.Row="0"
-                                       Grid.Column="0"
-                                       Content="Countdown Warning" />
-                                <StackPanel Grid.Row="0"
-                                            Grid.Column="1"
-                                            Orientation="Horizontal">
+                    <StackPanel Orientation="Vertical"
+                                Grid.Row="0"
+                                Grid.Column="1">
+                        <GroupBox Margin="10,0,0,0"
+                                  Header="Playback Options"
+                                  Height="Auto"
+                                  Padding="0,0,0,5">
+                            <StackPanel Orientation="Vertical"
+                                        Height="Auto">
+                                <StackPanel Orientation="Horizontal">
+                                    <Label Content="Countdown Warning" />
                                     <TextBox x:Name="CountdownWarningTextBox"
                                              Width="35"
                                              MaxHeight="21"
-                                             Margin="0,2,0,2"
+                                             Margin="2,2,0,2"
                                              HorizontalAlignment="Left"
                                              Text="15"
                                              TextAlignment="Left" />
                                     <Label Content="Seconds" />
-                                    <CheckBox x:Name="CueNextVideoCheckbox"
-                                              Content="Show Video Thumbnails in Viewer"
-                                              Margin="40,0,0,0"
-                                              VerticalAlignment="Center"
-                                              Checked="CueNextVideoCheckbox_Checked"
-                                              Unchecked="CueNextVideoCheckbox_Unchecked" />
                                 </StackPanel>
-                            </Grid>
+                                <CheckBox x:Name="CueNextVideoCheckbox"
+                                          Content="Show Video Thumbnails in Viewer"
+                                          Margin="5,5,0,0"
+                                          VerticalAlignment="Center"
+                                          Checked="CueNextVideoCheckbox_Checked"
+                                          Unchecked="CueNextVideoCheckbox_Unchecked" />
+                            </StackPanel>
+
                         </GroupBox>
+                        <GroupBox Header="Playlist Options"
+                                  Height="Auto"
+                                  Margin="10,5,0,0"
+                                  Padding="0,0,0,5">
+                            <CheckBox x:Name="AutoLoadLastPlaylistCheckbox"
+                                      Content="Load most recent playlist on start"
+                                      Margin="5,5,0,0"
+                                      VerticalAlignment="Center" />
+                        </GroupBox>
+                    </StackPanel>
+                    <StackPanel Orientation="Vertical"
+                                Grid.Row="0"
+                                Grid.Column="2">
                         <GroupBox Margin="10,0,0,0"
-                                  Header="Previewer Options">
+                                  Header="Previewer Options"
+                                  Height="Auto">
                             <StackPanel Orientation="Vertical"
-                                        Margin="6,0,0,0">
+                                        Margin="6,0,0,0"
+                                        Height="Auto">
                                 <CheckBox x:Name="UsePreviewWindow"
                                           Margin="0,5,0,5"
                                           Content="Use Preview Window"
@@ -1051,8 +1059,9 @@
                             </StackPanel>
                         </GroupBox>
                     </StackPanel>
+
                     <Grid Grid.Row="1"
-                          Grid.ColumnSpan="2"
+                          Grid.ColumnSpan="3"
                           Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />

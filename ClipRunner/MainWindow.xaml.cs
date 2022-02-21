@@ -3,6 +3,7 @@ using Mooseware.ClipRunner.Controls;
 using Mooseware.ClipRunner.Themes.Styles;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Threading;
@@ -114,6 +115,9 @@ namespace Mooseware.ClipRunner
             bool dirty = false;
 
             LocalConfiguration.Load();
+            // Set default values if they aren't covered in the local settings
+            // (but only where this is appropriate)
+            //
             if (string.IsNullOrEmpty(LocalConfiguration.Settings.AtemIpAddress))
             {
                 LocalConfiguration.Settings.AtemIpAddress = Properties.Settings.Default.AtemIpAddress;
@@ -155,37 +159,15 @@ namespace Mooseware.ClipRunner
                 LocalConfiguration.Settings.CountdownWarning = Properties.Settings.Default.CountdownWarning;
                 dirty = true;
             }
-            //if (LocalConfiguration.Settings.CueNextVideo != Properties.Settings.Default.CueNextVideo)
-            //{
-            //    LocalConfiguration.Settings.CueNextVideo = Properties.Settings.Default.CueNextVideo;
-            //    dirty = true;
-            //}
-            //if (LocalConfiguration.Settings.UsePreviewWindow != Properties.Settings.Default.UsePreviewWindow)
-            //{
-            //    LocalConfiguration.Settings.UsePreviewWindow = Properties.Settings.Default.UsePreviewWindow;
-            //    dirty = true;
-            //}
-            //if (LocalConfiguration.Settings.PreviewShowStatus != Properties.Settings.Default.PreviewShowStatus)
-            //{
-            //    LocalConfiguration.Settings.PreviewShowStatus = Properties.Settings.Default.PreviewShowStatus;
-            //    dirty = true;
-            //}
-            //if (LocalConfiguration.Settings.PreviewShowFile != Properties.Settings.Default.PreviewShowFile)
-            //{
-            //    LocalConfiguration.Settings.PreviewShowFile = Properties.Settings.Default.PreviewShowFile;
-            //    dirty = true;
-            //}
-            //if (LocalConfiguration.Settings.PreviewShowDetails != Properties.Settings.Default.PreviewShowDetails)
-            //{
-            //    LocalConfiguration.Settings.PreviewShowDetails = Properties.Settings.Default.PreviewShowDetails;
-            //    dirty = true;
-            //}
-             if (dirty)
+            if (dirty)
             {
                 LocalConfiguration.Save();
             }
         }
 
+        /// <summary>
+        /// Establish an API connection with the ATEM video switcher
+        /// </summary>
         private void ConnectToAtem()
         {
             List<string> macros = new();
@@ -478,11 +460,17 @@ namespace Mooseware.ClipRunner
         {
             LoadSettings();
 
+            // Load the most recent playlist, if appropriate...
+            if (LocalConfiguration.Settings.LoadMruPlaylistAtStart 
+                && LocalConfiguration.Settings.MruPlaylistFilespec != null 
+                && LocalConfiguration.Settings.MruPlaylistFilespec.Length > 0)
+            {
+                OpenPlaylistFromFile(LocalConfiguration.Settings.MruPlaylistFilespec);
+            }
+
             // Do an initial set of the display while async tasks percolate...
             UpdatePlaybackDisplay();
             SetPlaybackReadinessLedColour();
-
-            ////LoadSettings();
 
             // Load the current options into the Options tab...
             ShowOptions();
@@ -509,6 +497,7 @@ namespace Mooseware.ClipRunner
             PreviewerShowStatus.IsChecked = LocalConfiguration.Settings.PreviewShowStatus;
             PreviewerShowFile.IsChecked = LocalConfiguration.Settings.PreviewShowFile;
             PreviewerShowDetails.IsChecked = LocalConfiguration.Settings.PreviewShowDetails;
+            AutoLoadLastPlaylistCheckbox.IsChecked = LocalConfiguration.Settings.LoadMruPlaylistAtStart;
         }
 
         private void Heartbeat_Tick(object sender, EventArgs e)
@@ -645,6 +634,12 @@ namespace Mooseware.ClipRunner
                 anySettingChanged = true;
             }
 
+            if (AutoLoadLastPlaylistCheckbox.IsChecked != LocalConfiguration.Settings.LoadMruPlaylistAtStart)
+            {
+                LocalConfiguration.Settings.LoadMruPlaylistAtStart = (bool)AutoLoadLastPlaylistCheckbox.IsChecked;
+                anySettingChanged = true;
+            }
+
             if (anySettingChanged || atemReconnectRequired)
             {
                 // Save settings changes...
@@ -666,14 +661,14 @@ namespace Mooseware.ClipRunner
                 && _atemSwitcher.IsReady 
                 && _atemSwitcher.InputClipReady
                 && LoadedPlayList.IsNotEmpty
-                // TODO: Add another layer of checks to make sure the playlist files exist
                 )
             {
                 statusColour = LightEmittingDiode.ColourOptions.Yellow;
-                if (_atemSwitcher.Input1Ready 
+                if (_atemSwitcher.Input1Ready
                     && _atemSwitcher.Input2Ready
                     && _atemSwitcher.InputMP1Ready
                     && _atemSwitcher.InputMP2Ready
+                    && !LoadedPlayList.HasLoadProblems
                    )
                 {
                     statusColour = LightEmittingDiode.ColourOptions.Green;
@@ -733,7 +728,18 @@ namespace Mooseware.ClipRunner
             };
             if ((bool)dlg.ShowDialog())
             {
-                PlaylistFilespec = dlg.FileName;
+                OpenPlaylistFromFile(dlg.FileName);
+            }
+            UpdatePlaybackDisplay();
+
+        }
+
+        private void OpenPlaylistFromFile(string playlistFileSpec)
+        {
+            // Make sure the file is really there...
+            if (File.Exists(playlistFileSpec))
+            {
+                PlaylistFilespec = playlistFileSpec;
                 LoadedPlayList = XmlFileHandler.ReadFromXmlFile<Playlist>(PlaylistFilespec);
                 LoadedPlayList.CurrentItemChangedEvent += LoadedPlayList_CurrentItemChangedEvent;
                 using (new WaitCursor())
@@ -743,11 +749,15 @@ namespace Mooseware.ClipRunner
                     {
                         // Something went wrong.  It's not easy to untangle automatically, so just let the user know.
                         var gar = MessageBox.Show(this,
-                            "Unable to find one or more tracks in this playlist.",
+                            "Problem loading the playlist:" + LoadedPlayList.PlaylistLoadProblems,
                             "ClipRunner",
                             MessageBoxButton.OK,
                             MessageBoxImage.Exclamation);
                     }
+
+                    // Make a note of the playlist filespec for the MRU setting...
+                    LocalConfiguration.Settings.MruPlaylistFilespec = PlaylistFilespec;
+                    LocalConfiguration.Save();
                 }
                 if (LoadedPlayList.IsNotEmpty)
                 {
@@ -756,8 +766,15 @@ namespace Mooseware.ClipRunner
                 }
                 RefreshPlaylistDisplay();
             }
-            UpdatePlaybackDisplay();
-
+            else
+            {
+                if (LocalConfiguration.Settings.MruPlaylistFilespec.Length > 0)
+                {
+                    // Whatever it was, it's gone now...
+                    LocalConfiguration.Settings.MruPlaylistFilespec = string.Empty;
+                    LocalConfiguration.Save();
+                }
+            }
         }
 
         private void PlaylistNewButton_Click(object sender, RoutedEventArgs e)
@@ -765,6 +782,10 @@ namespace Mooseware.ClipRunner
             LoadedPlayList = new Playlist();
             LoadedPlayList.CurrentItemChangedEvent += LoadedPlayList_CurrentItemChangedEvent;
             _videoViewport.CueVideoFile(null);
+
+            // Reset the MRU playlist
+            LocalConfiguration.Settings.MruPlaylistFilespec = string.Empty;
+            LocalConfiguration.Save();
 
             PlaylistFilespec = string.Empty;
             RefreshPlaylistDisplay();
@@ -818,6 +839,10 @@ namespace Mooseware.ClipRunner
             if (result)
             {
                 PlaylistFilespec = dlg.FileName;
+
+                // Make a note of the new playlist filespec for the MRU setting...
+                LocalConfiguration.Settings.MruPlaylistFilespec = PlaylistFilespec;
+                LocalConfiguration.Save();
             }
             else
             {
@@ -1614,5 +1639,6 @@ namespace Mooseware.ClipRunner
                 UpdatePlaybackDisplay();
             }
         }
+
     }
 }

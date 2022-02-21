@@ -10,6 +10,7 @@ namespace Mooseware.ClipRunner
     public static class ExtensionMethods
     {
         // NOTE: Ignore the IDE's advice to make this readonly
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage","IDE0044")]
         private static Action EmptyDelegate = delegate () { };
 
         /// <summary>

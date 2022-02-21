@@ -12,7 +12,7 @@ namespace Mooseware.ClipRunner
             if (values.Length == 2)
             {
                 if (double.TryParse(values[0].ToString(), out double windowHeight))
-                { 
+                {
                     if (double.TryParse(values[1].ToString(), out double nominalFontSize))
                     {
                         result = (windowHeight / 450) * nominalFontSize;

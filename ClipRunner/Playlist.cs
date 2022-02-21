@@ -7,16 +7,41 @@ using System.Windows;
 
 namespace Mooseware.ClipRunner
 {
+    /// <summary>
+    /// A list of video clips to be played in a particular sequence with handling settings for each clip
+    /// </summary>
     public class Playlist : IDisposable
     {
+        /// <summary>
+        /// The descriptive name of the playlist for operator clarity
+        /// </summary>
         public string Name { get; set; }
+        /// <summary>
+        /// The list of PlaylistItems (video clips with their playback handling)
+        /// </summary>
         public List<PlaylistItem> Tracks { get; private set; }
+        /// <summary>
+        /// Last known full file path, filename and extension for this playlist
+        /// </summary>
         public string LastSavedFilespec { get; set; }
-
+        /// <summary>
+        /// Event fired when the current playlist item is modified
+        /// </summary>
         public event EventHandler<PlaylistCurrentItemChangedEventArgs> CurrentItemChangedEvent;
 
+        /// <summary>
+        /// Reference to the video preview window used to show thumbnails
+        /// </summary>
         private readonly VideoPreviewer _previewer;
 
+        /// <summary>
+        /// List of problems encountered while loading the playlist
+        /// </summary>
+        private readonly List<PlaylistProblem> _playlistLoadProblems = new();
+
+        /// <summary>
+        /// Handler for the CurrentItemChangedEvent
+        /// </summary>
         protected virtual void OnCurrentItemChanged()
         {
             EventHandler<PlaylistCurrentItemChangedEventArgs> raiseEvent = CurrentItemChangedEvent;
@@ -27,8 +52,14 @@ namespace Mooseware.ClipRunner
             }
         }
 
-        // Track sequence is 1 based, but the underlying Tracks array is 0-based, of course.
+        /// <summary>
+        /// Index of the current track (1-based, but the underlying Tracks array is 0-based, of course.
+        /// </summary>
         private int _currentTrackSequence;
+
+        /// <summary>
+        /// Sentinel for properly handling IDisposible
+        /// </summary>
         private bool disposedValue;
 
         /// <summary>
@@ -57,6 +88,8 @@ namespace Mooseware.ClipRunner
             Tracks = new List<PlaylistItem>();
             // Establish a previewer to use when adding items to the list.
             _previewer = new();
+            // Clear any previous load problems.
+            _playlistLoadProblems.Clear();
         }
 
         /// <summary>
@@ -405,10 +438,20 @@ namespace Mooseware.ClipRunner
 
             string savedPath = Path.GetDirectoryName(LastSavedFilespec);
             string currentPath = Path.GetDirectoryName(currentPlaylistFilespec);
+            if (savedPath == null)
+            {
+                // Presumed the saved path is the current path
+                // (Not re-basing, but still confirming existence of clips)
+                savedPath = currentPath;
+            }
+
+            _playlistLoadProblems.Clear();
 
             // Replace the saved path portion of the track full filespecs with the current path
+            int sequence = 0;
             foreach (var track in Tracks)
             {
+                sequence++;
                 track.FullFilespec = currentPath + track.FullFilespec[(savedPath.Length)..];
                 if (File.Exists(track.FullFilespec))
                 {
@@ -417,11 +460,38 @@ namespace Mooseware.ClipRunner
                 }
                 else
                 {
+                    // Make a note of what went wrong in loading playlist items
+                    _playlistLoadProblems.Add(new PlaylistProblem(sequence, track.FullFilespec, "not found"));
                     everythingLooksOK = false;
                 }
             }
 
             return everythingLooksOK;
+        }
+
+        /// <summary>
+        /// Collected list of problems with loading the playlist
+        /// </summary>
+        public string PlaylistLoadProblems
+        {
+            get
+            {
+                string result = string.Empty;
+
+                foreach (var item in _playlistLoadProblems)
+                {
+                    result += Environment.NewLine + "- #" + item.TrackSequence.ToString() + " " + item.Filename + ": " + item.Problem;
+                }
+                return result;
+            }
+        }
+
+        /// <summary>
+        /// Returns true if the playlist has any load problems
+        /// </summary>
+        public bool HasLoadProblems
+        {
+            get { return _playlistLoadProblems.Count > 0; }
         }
 
         protected virtual void Dispose(bool disposing)

@@ -3,10 +3,10 @@ using System.Reflection;
 using System.Windows;
 
 [assembly: AssemblyProduct("ClipRunner")]
-[assembly: AssemblyDescription("Prerecorded content streaming controller for VLC and ATEM")]
+[assembly: AssemblyDescription("Prerecorded content streaming controller using the VLC video engine for playback and ATEM video switcher")]
 [assembly: AssemblyTitle("ClipRunner")]
 [assembly: AssemblyCompany("Mooseware")]
-[assembly: AssemblyCopyright("Copyright © Mooseware Ltd 2020")]
+[assembly: AssemblyCopyright("Copyright © Mooseware Ltd 2020-2022")]
 
 [assembly: ThemeInfo(
     ResourceDictionaryLocation.None, //where theme specific resource dictionaries are located

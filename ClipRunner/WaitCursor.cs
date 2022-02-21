@@ -8,6 +8,9 @@ using System.Windows.Input;
 
 namespace Mooseware.ClipRunner
 {
+    /// <summary>
+    /// Wait cursor utility. Include a new instance of this class in a using{} block containing a long-running operation to show an hourglass cursor
+    /// </summary>
     public class WaitCursor : IDisposable
     {
         private readonly System.Windows.Input.Cursor _previousCursor;
@@ -21,6 +24,7 @@ namespace Mooseware.ClipRunner
 
         #region IDisposable Members
 
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA1816:Dispose methods should call SuppressFinalize")]
         public void Dispose()
         {
             Mouse.OverrideCursor = _previousCursor;

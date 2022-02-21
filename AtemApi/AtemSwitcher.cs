@@ -68,21 +68,21 @@ namespace Mooseware.ClipRunner.AtemApi
             }
         }
 
-        // TODO: Clean this up...
-        public string TempGetAuxOut()
-        {
-            string result;  // = string.Empty;
-
-            IBMDSwitcherInputAux switcherInputAux = (IBMDSwitcherInputAux)switcher;
-            switcherInputAux.GetInputSource(out long inputType);
-            result = inputType.ToString();
-
-            IBMDSwitcherInput switcherInput = (IBMDSwitcherInput)switcher;
-            switcherInput.GetAvailableExternalPortTypes(out _BMDSwitcherExternalPortType type);
-            result = type.ToString();
-
-            return result;
-        }
+        // Can clean this up (it was temp code for poking at the ATEM API for exploratory purposes...
+        //public string TempGetAuxOut()
+        //{
+        //    string result;  // = string.Empty;
+        //
+        //    IBMDSwitcherInputAux switcherInputAux = (IBMDSwitcherInputAux)switcher;
+        //    switcherInputAux.GetInputSource(out long inputType);
+        //    result = inputType.ToString();
+        //
+        //    IBMDSwitcherInput switcherInput = (IBMDSwitcherInput)switcher;
+        //    switcherInput.GetAvailableExternalPortTypes(out _BMDSwitcherExternalPortType type);
+        //    result = type.ToString();
+        //
+        //    return result;
+        //}
 
 		public void RunMacro(uint macroIndex)
         {

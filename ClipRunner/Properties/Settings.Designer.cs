@@ -25,33 +25,6 @@ namespace Mooseware.ClipRunner.Properties {
         
         [global::System.Configuration.ApplicationScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("http://127.0.0.1:8080")]
-        public string VlcBaseUri {
-            get {
-                return ((string)(this["VlcBaseUri"]));
-            }
-        }
-        
-        [global::System.Configuration.ApplicationScopedSettingAttribute()]
-        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("pwd")]
-        public string VlcApiCreds {
-            get {
-                return ((string)(this["VlcApiCreds"]));
-            }
-        }
-        
-        [global::System.Configuration.ApplicationScopedSettingAttribute()]
-        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("1.6")]
-        public double VlcCountdownDelay {
-            get {
-                return ((double)(this["VlcCountdownDelay"]));
-            }
-        }
-        
-        [global::System.Configuration.ApplicationScopedSettingAttribute()]
-        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("15")]
         public int CountdownWarning {
             get {
@@ -173,6 +146,15 @@ namespace Mooseware.ClipRunner.Properties {
         public bool ThumbnailsInViewer {
             get {
                 return ((bool)(this["ThumbnailsInViewer"]));
+            }
+        }
+        
+        [global::System.Configuration.ApplicationScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string MruPlaylistFilespec {
+            get {
+                return ((string)(this["MruPlaylistFilespec"]));
             }
         }
     }
