@@ -4,6 +4,7 @@ using Mooseware.ClipRunner.Themes.Styles;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Windows;
 using System.Windows.Threading;
@@ -459,6 +460,18 @@ namespace Mooseware.ClipRunner
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             LoadSettings();
+
+            // Show the current application version number and copyright notice.
+            string copyrightNotice = string.Empty;
+            var attribs = Assembly.GetEntryAssembly().GetCustomAttributes(typeof(AssemblyCopyrightAttribute), false);
+            if (attribs.Length > 0)
+            {
+                copyrightNotice = ((AssemblyCopyrightAttribute)attribs[0]).Copyright;
+            }
+            AppVersionTextBlock.Text = "Version: " 
+                + Assembly.GetExecutingAssembly().GetName().Version.ToString()
+                + "  "
+                + copyrightNotice;
 
             // Load the most recent playlist, if appropriate...
             if (LocalConfiguration.Settings.LoadMruPlaylistAtStart 
@@ -1048,13 +1061,23 @@ namespace Mooseware.ClipRunner
                     {
                         WhenDoneMacroName.SelectedIndex = 0;
                     }
+
+                    if (File.Exists(LoadedPlayList.CurrentTrack.PreviewFile))
+                    {
+                        ThumbnailWarningMessage.Visibility = Visibility.Collapsed;
+                    }
+                    else
+                    {
+                        ThumbnailWarningMessage.Visibility = Visibility.Visible;
+                    }
                 }
                 else
                 {
                     PlaylistItemSequenceTextBox.Text = string.Empty;
                     VideoFileTextBox.Text = string.Empty;
                     PlaylistItemWhenDoneTake1.IsChecked = true;
-                    
+                    ThumbnailWarningMessage.Visibility = Visibility.Collapsed;
+
                     _videoViewport.CueVideoFile(null);
                 }
             }
@@ -1079,6 +1102,8 @@ namespace Mooseware.ClipRunner
                 WhenDoneMacroName.IsEnabled = false;
                 WhenDoneMacroName.SelectedIndex = 0;
                 _videoViewport.CueVideoFile(null);
+                ThumbnailWarningMessage.Visibility = Visibility.Collapsed;
+
             }
 
             // Update the preview accordingly.

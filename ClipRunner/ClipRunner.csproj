@@ -12,7 +12,11 @@
     <GenerateAssemblyTitleAttribute>false</GenerateAssemblyTitleAttribute>
     <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
     <StartupObject></StartupObject>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
+    <AssemblyVersion>2.1.*</AssemblyVersion>
+    <FileVersion>2.1.0.0</FileVersion>
+    <Copyright></Copyright>
+    <Deterministic>false</Deterministic>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -126,8 +127,17 @@ namespace Mooseware.ClipRunner
             _videoFile = video;
             if (_videoFile != null && _videoFile.PreviewFile.Length > 0)
             {
-                // Show the preview file...
-                previewImage.Source = new BitmapImage(new Uri(_videoFile.PreviewFile));
+                // TODO: Test to see whether the preview file is available and set the message accordingly...
+                if (File.Exists(_videoFile.PreviewFile))
+                {
+                    // Show the preview file...
+                    previewImage.Source = new BitmapImage(new Uri(_videoFile.PreviewFile));
+                    ThumbnailWarningMessage.Visibility = Visibility.Collapsed;
+                }
+                else
+                {
+                    ThumbnailWarningMessage.Visibility = Visibility.Visible;
+                }
                 // Set the overlay information...
                 ClipFilespec.Text = _videoFile.Name;
                 ClipDetails.Text = "Duration: " 
