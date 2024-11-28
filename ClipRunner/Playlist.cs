@@ -37,7 +37,7 @@ namespace Mooseware.ClipRunner
         /// <summary>
         /// List of problems encountered while loading the playlist
         /// </summary>
-        private readonly List<PlaylistProblem> _playlistLoadProblems = new();
+        private readonly List<PlaylistProblem> _playlistLoadProblems = [];
 
         /// <summary>
         /// Handler for the CurrentItemChangedEvent
@@ -85,7 +85,7 @@ namespace Mooseware.ClipRunner
         public Playlist()
         {
             // Establish a list of playlist items which sort by their sequence number.
-            Tracks = new List<PlaylistItem>();
+            Tracks = [];
             // Establish a previewer to use when adding items to the list.
             _previewer = new();
             // Clear any previous load problems.
@@ -133,9 +133,11 @@ namespace Mooseware.ClipRunner
         /// </summary>
         public void AppendTrack(string fullFilespec)
         {
-            PlaylistItem newItem = new();
-            newItem.FullFilespec = fullFilespec;
-            newItem.Sequence = Tracks.Count + 1;
+            PlaylistItem newItem = new()
+            {
+                FullFilespec = fullFilespec,
+                Sequence = Tracks.Count + 1
+            };
             // What is the length of the video?
             using (var shell = ShellObject.FromParsingName(fullFilespec))
             {
@@ -221,12 +223,13 @@ namespace Mooseware.ClipRunner
         /// <summary>
         /// Refresh the preview thumbnail for the current track (or if it clearly doesn't have one, then take one)
         /// </summary>
-        public void RefreshTrackPreview()
+        /// <param name="increment">The number of seconds to increase the time delay for snapshotting</param>
+        public void RefreshTrackPreview(int increment)
         {
             if (this.CurrentTrack != null)
             {
                 string previewFilespec = string.Empty;
-                _previewer.TakeSnapshot(this.CurrentTrack.FullFilespec);
+                _previewer.TakeSnapshot(this.CurrentTrack.FullFilespec, increment);
                 int pauses = 0;
                 // Wait for the snapshot to be taken...
                 do
@@ -438,12 +441,9 @@ namespace Mooseware.ClipRunner
 
             string savedPath = Path.GetDirectoryName(LastSavedFilespec);
             string currentPath = Path.GetDirectoryName(currentPlaylistFilespec);
-            if (savedPath == null)
-            {
-                // Presumed the saved path is the current path
-                // (Not re-basing, but still confirming existence of clips)
-                savedPath = currentPath;
-            }
+            // Presumed the saved path is the current path
+            // (Not re-basing, but still confirming existence of clips)
+            savedPath ??= currentPath;
 
             _playlistLoadProblems.Clear();
 

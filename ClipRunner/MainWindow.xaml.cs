@@ -78,6 +78,11 @@ namespace Mooseware.ClipRunner
         /// </summary>
         private DateTime _TimeToTakeTheClip;
 
+        /// <summary>
+        /// The last time the manual snapshot refresh button was pressed. Used to decide whether to increase the time allowed to get the snapshot.
+        /// </summary>
+        private DateTime _LastManualSnapshotRefresh = DateTime.Now;
+
         public MainWindow()
         {
             InitializeComponent();
@@ -171,7 +176,7 @@ namespace Mooseware.ClipRunner
         /// </summary>
         private void ConnectToAtem()
         {
-            List<string> macros = new();
+            List<string> macros = [];
 
             // Apply ATEM settings and start the switcher connection.
             _atemSwitcher = new Switcher(
@@ -720,11 +725,15 @@ namespace Mooseware.ClipRunner
         private void ShowFullScreenViewer_Checked(object sender, RoutedEventArgs e)
         {
             _videoViewport.SetViewerMode(Viewer.ViewerMode.Fullscreen);
+            // Force a reset of the hide when idle setting.
+            HideScreenViewerWhileIdle.IsChecked = false;
         }
 
         private void ShowFullScreenViewer_Unchecked(object sender, RoutedEventArgs e)
         {
             _videoViewport.SetViewerMode(Viewer.ViewerMode.Normal);
+            // Force a reset of the hide when idle setting.
+            HideScreenViewerWhileIdle.IsChecked = false;
         }
 
         private void PlaylistMenuOpenButton_Click(object sender, RoutedEventArgs e)
@@ -839,14 +848,16 @@ namespace Mooseware.ClipRunner
                 // Replace any illegal filename characters with an underscore.
                 defaultFilename = string.Join("_", PlaylistNameTextBox.Text.Trim().Split(System.IO.Path.GetInvalidFileNameChars()));
             }
-            Microsoft.Win32.SaveFileDialog dlg = new();
-            dlg.CheckPathExists = true;
-            dlg.DefaultExt = ".crplay";
-            dlg.FileName = defaultFilename;
-            dlg.Filter = "ClipRunner Playlist Files|*.crplay|All Files|*.*";
-            dlg.AddExtension = true;
-            dlg.OverwritePrompt = true;
-            dlg.Title = "Clip Runner - Save Playlist As...";
+            Microsoft.Win32.SaveFileDialog dlg = new()
+            {
+                CheckPathExists = true,
+                DefaultExt = ".crplay",
+                FileName = defaultFilename,
+                Filter = "ClipRunner Playlist Files|*.crplay|All Files|*.*",
+                AddExtension = true,
+                OverwritePrompt = true,
+                Title = "Clip Runner - Save Playlist As..."
+            };
 
             bool result = (bool)dlg.ShowDialog();
             if (result)
@@ -886,11 +897,13 @@ namespace Mooseware.ClipRunner
 
         private void PlaylistAddVideoButton_Click(object sender, RoutedEventArgs e)
         {
-            Microsoft.Win32.OpenFileDialog dlg = new();
-            dlg.CheckFileExists = true;
-            dlg.CheckPathExists = true;
-            dlg.Multiselect = true;
-            dlg.Title = "Clip Runner - Add video clip(s)";
+            Microsoft.Win32.OpenFileDialog dlg = new()
+            {
+                CheckFileExists = true,
+                CheckPathExists = true,
+                Multiselect = true,
+                Title = "Clip Runner - Add video clip(s)"
+            };
             if ((bool)dlg.ShowDialog())
             {
                 using (new WaitCursor())
@@ -1398,13 +1411,21 @@ namespace Mooseware.ClipRunner
         {
             if (LoadedPlayList.IsNotEmpty)
             {
-                LoadedPlayList.RefreshTrackPreview();
+                double secondsSinceLastClick = DateTime.Now.Subtract(_LastManualSnapshotRefresh).TotalSeconds;
+                int increment = 0;
+                if (secondsSinceLastClick < 10.0)
+                {
+                    increment = 1;
+                }
+                LoadedPlayList.RefreshTrackPreview(increment);
+                UpdatePreviewViewer();
                 // Refresh the preview window if and as appropriate.
                 if (LocalConfiguration.Settings.CueNextVideo || (bool)CueNextVideoCheckbox.IsChecked)
                 {
                     // Cue the video.
                     _videoViewport.CueVideoFile(LoadedPlayList.CurrentTrack);
                 }
+                _LastManualSnapshotRefresh = DateTime.Now;
             }
         }
 
@@ -1665,5 +1686,14 @@ namespace Mooseware.ClipRunner
             }
         }
 
+        private void HideScreenViewerWhileIdle_Checked(object sender, RoutedEventArgs e)
+        {
+            _videoViewport.HideWhenIdle = true;
+        }
+
+        private void HideScreenViewerWhileIdle_Unchecked(object sender, RoutedEventArgs e)
+        {
+            _videoViewport.HideWhenIdle = false;
+        }
     }
 }

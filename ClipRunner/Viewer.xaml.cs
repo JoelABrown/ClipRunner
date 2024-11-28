@@ -22,7 +22,11 @@ namespace Mooseware.ClipRunner
             /// <summary>
             /// Maximized to full screen with chrome hidden
             /// </summary>
-            Fullscreen
+            Fullscreen,
+            /// <summary>
+            /// Hidden so it is out of the way when not needed
+            /// </summary>
+            Hidden
         }
 
         /// <summary>
@@ -60,6 +64,16 @@ namespace Mooseware.ClipRunner
         /// </summary>
         private bool _reallyCloseThisTime = false;
 
+        /// <summary>
+        /// Whether the screen should be minimized when there is no video showing or visible all the time.
+        /// </summary>
+        private bool _hideWhenIdle = false;
+
+        /// <summary>
+        /// The ViewerMode whent he window is being shown (i.e. not when it's hidden while idle)
+        /// </summary>
+        private ViewerMode _nominalViewerMode = ViewerMode.Normal;
+
         public Viewer()
         {
             InitializeComponent();
@@ -87,6 +101,8 @@ namespace Mooseware.ClipRunner
                     this.WindowState = WindowState.Normal;
                     this.Topmost = false;
 
+                    _nominalViewerMode = mode;
+
                     break;
                 case ViewerMode.Fullscreen:
                     this.ResizeMode = ResizeMode.NoResize;
@@ -94,6 +110,17 @@ namespace Mooseware.ClipRunner
                     this.WindowState = WindowState.Maximized;
                     this.Topmost = true;
 
+                    _nominalViewerMode = mode;
+
+                    break;
+                case ViewerMode.Hidden:
+                    this.WindowState = WindowState.Minimized;
+                    this.ResizeMode = ResizeMode.NoResize;
+                    this.WindowStyle = WindowStyle.SingleBorderWindow;
+                    this.Topmost = false;
+
+                    // Don't set the nominal viewer mode.
+                    // Hidden is always a special/conditional case.
                     break;
                 default:
                     break;
@@ -119,6 +146,11 @@ namespace Mooseware.ClipRunner
 
             if (_videoFile.FullFilespec.Length > 0)
             {
+                if (_hideWhenIdle)
+                {
+                    SetViewerMode(_nominalViewerMode);
+                }
+
                 SetShowingMode(Showing.Video);
 
                 // Clear anything that might have been buffered...
@@ -181,6 +213,11 @@ namespace Mooseware.ClipRunner
         public void StopVideoPlayback()
         {
             videoView.MediaPlayer.Stop();
+
+            if (_hideWhenIdle)
+            {
+                SetViewerMode(ViewerMode.Hidden);
+            }
         }
 
         /// <summary>
@@ -237,5 +274,27 @@ namespace Mooseware.ClipRunner
                 return theAnswer;
             }
         }
+
+        /// <summary>
+        /// Whether the screen should be minimized when there is no video showing or visible all the time.
+        /// </summary>
+        public bool HideWhenIdle
+    {
+            get { return _hideWhenIdle; }
+            set 
+            { 
+                _hideWhenIdle = value;
+
+                if (_hideWhenIdle && !IsVideoPlaying)
+                {
+                    SetViewerMode(ViewerMode.Hidden);
+                }
+                else
+                {
+                    SetViewerMode(_nominalViewerMode);
+                }
+            }
+        }
+
     }
 }

@@ -35,7 +35,7 @@ namespace Mooseware.ClipRunner.AtemApi
         private readonly long _inputMp2Id;
         private readonly long _inputClipId;
 
-        private List<Macro> _macros;
+        private readonly List<Macro> _macros;
 
         public Switcher(string atemIpAddress = "192.168.1.240", string input1 = "CAM1", string input2 = "CAM2",
             string inputMp1 = "MP1", string inputMp2 = "MP2", string inputClip = "PC4")
@@ -96,7 +96,7 @@ namespace Mooseware.ClipRunner.AtemApi
                 }
             }
 
-            _macros = new List<Macro>();
+            _macros = [];
             if (IsReady)
             {
                 // Get a switcher object for operating the switcher...
@@ -240,7 +240,7 @@ namespace Mooseware.ClipRunner.AtemApi
         {
             get
             {
-                List<string> results = new List<string>();
+                List<string> results = [];
 
                 foreach (var input in _atem.SwitcherInputs.ToList<IBMDSwitcherInput>())
                 {
@@ -279,7 +279,7 @@ namespace Mooseware.ClipRunner.AtemApi
         {
             get
             {
-                List<string> result = new List<string>();
+                List<string> result = [];
 
                 foreach (var item in _macros)
                 {

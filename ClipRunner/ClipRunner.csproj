@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net5.0-windows</TargetFramework>
+    <TargetFramework>net8.0-windows7.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <RootNamespace>Mooseware.ClipRunner</RootNamespace>
     <ApplicationIcon>ClipRunner2.ico</ApplicationIcon>
@@ -12,9 +12,9 @@
     <GenerateAssemblyTitleAttribute>false</GenerateAssemblyTitleAttribute>
     <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
     <StartupObject></StartupObject>
-    <Version>2.1.0</Version>
-    <AssemblyVersion>2.1.*</AssemblyVersion>
-    <FileVersion>2.1.0.0</FileVersion>
+    <Version>2.3.0</Version>
+    <AssemblyVersion>2.3.*</AssemblyVersion>
+    <FileVersion>2.3.0.0</FileVersion>
     <Copyright></Copyright>
     <Deterministic>false</Deterministic>
   </PropertyGroup>

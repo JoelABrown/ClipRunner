@@ -819,6 +819,15 @@
                             <Label VerticalAlignment="Center"
                                    FontSize="12"
                                    Content="Playback Readiness" />
+                            <CheckBox x:Name="HideScreenViewerWhileIdle"
+                                      VerticalAlignment="Center"
+                                      Margin="25,0,0,0"
+                                      Checked="HideScreenViewerWhileIdle_Checked"
+                                      Unchecked="HideScreenViewerWhileIdle_Unchecked" />
+                            <Label Margin="3,0,0,0"
+                                   VerticalAlignment="Center"
+                                   FontSize="12"
+                                   Content="Hide Viewer When Idle" />
                         </StackPanel>
                     </Grid>
                 </Grid>

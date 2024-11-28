@@ -42,9 +42,19 @@ namespace Mooseware.ClipRunner
         public long VideoLengthInTicks { get; private set; }
 
         /// <summary>
-        /// How far into the video to scan before taking the snapshot (nominally about 3 seconds)
+        /// How far into the video to (actually) scan before taking the snapshot
         /// </summary>
         private long _targetTime = 0;
+
+        /// <summary>
+        /// How far into the video to scan before taking a snapshot (nominal starting point)
+        /// </summary>
+        private const long _defaultTargetTime = 3000;
+
+        /// <summary>
+        /// The number of ticks to add to the snapshotting time
+        /// </summary>
+        private long _snapShotIncrement = 0;
 
         public VideoPreviewer()
         {
@@ -68,8 +78,8 @@ namespace Mooseware.ClipRunner
                 {
                     VideoLengthInTicks = 1000;  // Assume 1 second for the sake of not dividing by zero.
                 }
-                // Go in 3 seconds but no more than half way.
-                _targetTime = (long)Math.Min(3000.0, (VideoLengthInTicks * 0.5));
+                // Go in some number (usually 3) seconds but no more than half way.
+                _targetTime = (long)Math.Min(_defaultTargetTime + _snapShotIncrement, (VideoLengthInTicks * 0.5));
 
                 // Set the target time (and hope it sticks soon)
                 await Task.Run(() => _mediaPlayer.Time = _targetTime);
@@ -81,11 +91,19 @@ namespace Mooseware.ClipRunner
         /// Take a file based snapshot of a video at approximately 1 second into the media.
         /// </summary>
         /// <param name="videoFilespec">The full path and file spec of the video file</param>
-        public void TakeSnapshot(string videoFilespec)
+        public void TakeSnapshot(string videoFilespec, int? increment = 0)
         {
             PreviewFilespec = string.Empty;
             SnapshotStatus = SnapshotOutcome.Undetermined;
             _ImSnapshottingHere = true;
+            if (increment > 0)
+            {
+                _snapShotIncrement += (long)(increment * 1000);
+            }
+            else
+            {
+                _snapShotIncrement = 0;     // Reset if we're not upping the ante.
+            }
             try
             {
                 // If this isn't the first snapshot then we need to clear the decks...
@@ -160,10 +178,7 @@ namespace Mooseware.ClipRunner
             {
                 if (disposing)
                 {
-                    if (_mediaPlayer.Media != null)
-                    {
-                        _mediaPlayer.Media.Dispose();
-                    }
+                    _mediaPlayer.Media?.Dispose();
                     _mediaPlayer.Dispose();
                     _libVLC.Dispose();
                 }
