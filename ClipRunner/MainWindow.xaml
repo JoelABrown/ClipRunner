@@ -226,14 +226,14 @@
                                         Height="21"
                                         Width="21"
                                         Margin="2,2,2,2"
-                                        FontFamily="Hololens MDL2 Assets"
+                                        FontFamily="Segoe MDL2 Assets Regular"
                                         Content=""
                                         Click="PlaylistSequenceEarlierButton_Click" />
                                 <Button x:Name="PlaylistSequenceLaterButton"
                                         Height="21"
                                         Width="21"
                                         Margin="2,2,2,2"
-                                        FontFamily="Hololens MDL2 Assets"
+                                        FontFamily="Segoe MDL2 Assets Regular"
                                         Content=""
                                         Click="PlaylistSequenceLaterButton_Click" />
                             </StackPanel>
@@ -698,7 +698,7 @@
                                     Margin="0,12,6,12"
                                     Click="PlayListPrevious_Click">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock FontFamily="HoloLens MDL2 Assets"
+                                    <TextBlock FontFamily="Segoe MDL2 Assets Regular"
                                                FontSize="24"
                                                Margin="0,1,0,0"
                                                Text="">
@@ -756,7 +756,7 @@
                                             </Style>
                                         </TextBlock.Style>
                                     </TextBlock>
-                                    <TextBlock FontFamily="HoloLens MDL2 Assets"
+                                    <TextBlock FontFamily="Segoe MDL2 Assets Regular"
                                                FontSize="24"
                                                Margin="0,1,0,0"
                                                Text="">
@@ -1034,14 +1034,21 @@
                             </StackPanel>
 
                         </GroupBox>
-                        <GroupBox Header="Playlist Options"
+                        <GroupBox Header="Startup Options"
                                   Height="Auto"
                                   Margin="10,5,0,0"
                                   Padding="0,0,0,5">
-                            <CheckBox x:Name="AutoLoadLastPlaylistCheckbox"
-                                      Content="Load most recent playlist on start"
-                                      Margin="5,5,0,0"
-                                      VerticalAlignment="Center" />
+                            <StackPanel Orientation="Vertical"
+                                        Height="Auto">
+                                <CheckBox x:Name="AutoLoadLastPlaylistCheckbox"
+                                          Content="Load most recent playlist"
+                                          Margin="5,5,0,0"
+                                          VerticalAlignment="Center" />
+                                <CheckBox x:Name="RestoreWindowPositionOnStartupCheckbox"
+                                          Content="Restore window position"
+                                          Margin="5,5,0,0"
+                                          VerticalAlignment="Center" />
+                            </StackPanel>
                         </GroupBox>
                     </StackPanel>
                     <StackPanel Orientation="Vertical"

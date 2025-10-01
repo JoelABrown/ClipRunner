@@ -12,7 +12,7 @@
     <GenerateAssemblyTitleAttribute>false</GenerateAssemblyTitleAttribute>
     <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
     <StartupObject></StartupObject>
-    <Version>2.3.0</Version>
+    <Version>2.4.0</Version>
     <AssemblyVersion>2.3.*</AssemblyVersion>
     <FileVersion>2.3.0.0</FileVersion>
     <Copyright></Copyright>

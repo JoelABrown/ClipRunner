@@ -165,6 +165,27 @@ namespace Mooseware.ClipRunner
                 LocalConfiguration.Settings.CountdownWarning = Properties.Settings.Default.CountdownWarning;
                 dirty = true;
             }
+            if (LocalConfiguration.Settings.PreviewWindowHeight <= 0)
+            {
+                LocalConfiguration.Settings.PreviewWindowHeight = _previewViewport.Height;
+                dirty = true;
+            }
+            if (LocalConfiguration.Settings.PreviewWindowWidth <= 0)
+            {
+                LocalConfiguration.Settings.PreviewWindowWidth = _previewViewport.Width;
+                dirty = true;
+            }
+            if (LocalConfiguration.Settings.ViewerWindowHeight <= 0)
+            {
+                LocalConfiguration.Settings.ViewerWindowHeight = _videoViewport.Height;
+                dirty = true;
+            }
+            if (LocalConfiguration.Settings.ViewerWindowWidth <= 0)
+            {
+                LocalConfiguration.Settings.ViewerWindowWidth = _videoViewport.Width;
+                dirty = true;
+            }
+
             if (dirty)
             {
                 LocalConfiguration.Save();
@@ -466,6 +487,32 @@ namespace Mooseware.ClipRunner
         {
             LoadSettings();
 
+            // Restore window positions and sizes if that is the current setting
+            if (LocalConfiguration.Settings.RestoreWindowPositionAtStart)
+            {
+                this.Top = LocalConfiguration.Settings.MainWindowTop;
+                this.Left = LocalConfiguration.Settings.MainWindowLeft;
+                this.Height = LocalConfiguration.Settings.MainWindowHeight;
+                // Main Window width is constrained so no need to meddle with this.
+
+                // Adjust the size and location of the Viewer window
+                _videoViewport.WindowState = LocalConfiguration.Settings.ViewerWindowState;
+                _videoViewport.Top = LocalConfiguration.Settings.ViewerWindowTop;
+                _videoViewport.Left = LocalConfiguration.Settings.ViewerWindowLeft;
+                _videoViewport.Width = LocalConfiguration.Settings.ViewerWindowWidth;
+                _videoViewport.Height = LocalConfiguration.Settings.ViewerWindowHeight;
+
+                // Adjust the size and location of the PreviewViewer, if it's being used.
+                if (LocalConfiguration.Settings.UsePreviewWindow)
+                {
+                    _previewViewport.WindowState = LocalConfiguration.Settings.PreviewWindowState;
+                    _previewViewport.Top = LocalConfiguration.Settings.PreviewWindowTop;
+                    _previewViewport.Left = LocalConfiguration.Settings.PreviewWindowLeft;
+                    _previewViewport.Height = LocalConfiguration.Settings.PreviewWindowHeight;
+                    _previewViewport.Width = LocalConfiguration.Settings.PreviewWindowWidth;
+                }
+            }
+
             // Show the current application version number and copyright notice.
             string copyrightNotice = string.Empty;
             var attribs = Assembly.GetEntryAssembly().GetCustomAttributes(typeof(AssemblyCopyrightAttribute), false);
@@ -516,6 +563,7 @@ namespace Mooseware.ClipRunner
             PreviewerShowFile.IsChecked = LocalConfiguration.Settings.PreviewShowFile;
             PreviewerShowDetails.IsChecked = LocalConfiguration.Settings.PreviewShowDetails;
             AutoLoadLastPlaylistCheckbox.IsChecked = LocalConfiguration.Settings.LoadMruPlaylistAtStart;
+            RestoreWindowPositionOnStartupCheckbox.IsChecked = LocalConfiguration.Settings.RestoreWindowPositionAtStart;
         }
 
         private void Heartbeat_Tick(object sender, EventArgs e)
@@ -658,6 +706,15 @@ namespace Mooseware.ClipRunner
                 anySettingChanged = true;
             }
 
+            if (RestoreWindowPositionOnStartupCheckbox.IsChecked != LocalConfiguration.Settings.RestoreWindowPositionAtStart)
+            {
+                LocalConfiguration.Settings.RestoreWindowPositionAtStart = (bool)RestoreWindowPositionOnStartupCheckbox.IsChecked;
+                anySettingChanged = true;
+            }
+
+            // TODO: FLESH OUT THE SAVING OF WINDOW POSITION CHANGES
+            // THIS MIGHT NEED TO HAPPEN IN A SEPARATE SUB SINCE DON'T WANT TO FORCE SAVE OF OTHER SETTINGS
+
             if (anySettingChanged || atemReconnectRequired)
             {
                 // Save settings changes...
@@ -786,6 +843,7 @@ namespace Mooseware.ClipRunner
                     LoadedPlayList.SetCurrentTrack(1);
                     PlaylistItems.SelectedIndex = 0;
                 }
+                SetMainWindowTitle();
                 RefreshPlaylistDisplay();
             }
             else
@@ -797,6 +855,16 @@ namespace Mooseware.ClipRunner
                     LocalConfiguration.Save();
                 }
             }
+        }
+
+        private void SetMainWindowTitle()
+        {
+            string title = "ClipRunner";
+            if (LoadedPlayList is not null && LoadedPlayList.Name.Length>0)
+            {
+                title += " - " + LoadedPlayList.Name;
+            }
+            this.Title = title;
         }
 
         private void PlaylistNewButton_Click(object sender, RoutedEventArgs e)
@@ -812,6 +880,8 @@ namespace Mooseware.ClipRunner
             PlaylistFilespec = string.Empty;
             RefreshPlaylistDisplay();
             UpdatePlaybackDisplay();
+            SetMainWindowTitle();
+
         }
 
         private void PlaylistSaveButton_Click(object sender, RoutedEventArgs e)
@@ -1277,11 +1347,43 @@ namespace Mooseware.ClipRunner
         private void PlaylistNameTextBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
         {
             LoadedPlayList.Name = PlaylistNameTextBox.Text.Trim();
+            SetMainWindowTitle();
             SetCmdStatus();
         }
 
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            // Record window positions, if the settings indicate that this is the desired behaviour
+            if (RestoreWindowPositionOnStartupCheckbox.IsChecked == true)
+            {
+                // Save this setting, which may or may not have been APPLY(ed) by the user
+                LocalConfiguration.Settings.RestoreWindowPositionAtStart = true;
+                // Save the main window location and size
+                LocalConfiguration.Settings.MainWindowLeft = this.Left;
+                LocalConfiguration.Settings.MainWindowTop = this.Top;
+                LocalConfiguration.Settings.MainWindowHeight = this.Height;
+                // Note: Main window width is constrained, so no need to track this.
+
+                // Save the preview viewer window location and size, if it's being shown
+                if (LocalConfiguration.Settings.UsePreviewWindow)
+                {
+                    LocalConfiguration.Settings.PreviewWindowLeft = _previewViewport.Left;
+                    LocalConfiguration.Settings.PreviewWindowTop = _previewViewport.Top;
+                    LocalConfiguration.Settings.PreviewWindowHeight = _previewViewport.Height;
+                    LocalConfiguration.Settings.PreviewWindowWidth = _previewViewport.Width;
+                    LocalConfiguration.Settings.PreviewWindowState = _previewViewport.WindowState;
+                }
+
+                // Save the clip viewer window location and size
+                LocalConfiguration.Settings.ViewerWindowLeft = _videoViewport.Left;
+                LocalConfiguration.Settings.ViewerWindowTop = _videoViewport.Top;
+                LocalConfiguration.Settings.ViewerWindowHeight = _videoViewport.Height;
+                LocalConfiguration.Settings.ViewerWindowWidth = _videoViewport.Width;
+                LocalConfiguration.Settings.ViewerWindowState = _videoViewport.WindowState;
+
+                // Save the settings for the next startup
+                LocalConfiguration.Save();
+            }
             // Close the viewport if this main window is closing.
             _videoViewport.ShutDownViewer();
             _previewViewport.ShutDownPreviewer();

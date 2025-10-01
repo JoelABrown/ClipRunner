@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Windows;
 
 namespace Mooseware.ClipRunner
 {
@@ -69,5 +70,65 @@ namespace Mooseware.ClipRunner
         /// Whether or not to load the most recently saved playlist file at application start (assuming one is available)
         /// </summary>
         public bool LoadMruPlaylistAtStart { get; set; }
+        /// <summary>
+        /// Whether or not to load the last position of windows the next time the application starts
+        /// </summary>
+        public bool RestoreWindowPositionAtStart { get; set; }
+        /// <summary>
+        /// The location of the top of the MainWindow, for restoring on startup, if that is the configuration
+        /// </summary>
+        public double MainWindowTop { get; set; }
+        /// <summary>
+        /// The location of the left side of the MainWindow, for restoring on startup, if that is the configuration
+        /// </summary>
+        public double MainWindowLeft { get; set; }
+        /// <summary>
+        /// The vertical size of the MainWindow, for restoring on startup, if that is the configuration
+        /// </summary>
+        public double MainWindowHeight { get; set; }
+
+        // Note: MainWindow Width is constrained, so no need to manage this.
+
+        /// <summary>
+        /// The location of the top of the PreviewViewer window, for restoring on startup, if that is the configuration
+        /// </summary>
+        public double PreviewWindowTop { get; set; }
+        /// <summary>
+        /// The location of the left side of the PreviewViewer window, for restoring on startup, if that is the configuration
+        /// </summary>
+        public double PreviewWindowLeft { get; set; }
+        /// <summary>
+        /// The vertical size of the PreviewViewer window, for restoring on startup, if that is the configuration
+        /// </summary>
+        public double PreviewWindowHeight { get; set; }
+        /// <summary>
+        /// The horizontal size of the PreviewViewer window, for restoring on startup, if that is the configuration
+        /// </summary>
+        public double PreviewWindowWidth { get; set; }
+        /// <summary>
+        /// The window state (restored, maximized, minimized) of the PreviewViewer window.
+        /// </summary>
+        public WindowState PreviewWindowState { get; set; }
+
+        /// <summary>
+        /// The location of the top of the Viewer window, for restoring on startup, if that is the configuration
+        /// </summary>
+        public double ViewerWindowTop { get; set; }
+        /// <summary>
+        /// The location of the left side of the Viewer window, for restoring on startup, if that is the configuration
+        /// </summary>
+        public double ViewerWindowLeft { get; set; }
+        /// <summary>
+        /// The vertical size of the Viewer window, for restoring on startup, if that is the configuration
+        /// </summary>
+        public double ViewerWindowHeight { get; set; }
+        /// <summary>
+        /// The horizontal size of the Viewer window, for restoring on startup, if that is the configuration
+        /// </summary>
+        public double ViewerWindowWidth { get; set; }
+        /// <summary>
+        /// The window state (restored, maximized, minimized) of the Viewer window.
+        /// </summary>
+        public WindowState ViewerWindowState { get; set; }
     }
 }
