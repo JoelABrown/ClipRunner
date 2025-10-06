@@ -7,9 +7,9 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         Title="ClipRunner"
         Width="800"
-        Height="279"
+        Height="390"
         MinWidth="800"
-        MinHeight="380"
+        MinHeight="390"
         MaxWidth="800"
         MaxHeight="1000"
         DataContext="{Binding RelativeSource={RelativeSource Self}}"
@@ -19,12 +19,13 @@
         Closing="Window_Closing">
     <Grid Background="{StaticResource DarkBackgroundBrush}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="9*" />
-            <ColumnDefinition Width="71*" />
+            <ColumnDefinition Width="45*" />
+            <ColumnDefinition Width="23*" />
+            <ColumnDefinition Width="332*" />
         </Grid.ColumnDefinitions>
         <TabControl x:Name="TabList"
                     TabStripPlacement="Bottom"
-                    Grid.ColumnSpan="2"
+                    Grid.ColumnSpan="3"
                     SelectionChanged="TabControl_SelectionChanged">
             <TabItem x:Name="PlaylistTabItem"
                      Header="Playlist">
@@ -187,7 +188,7 @@
                                     </GridView>
                                 </ListView.View>
                             </ListView>
-                            
+
                         </Grid>
                     </Grid>
                     <GroupBox Grid.Column="2"
@@ -195,6 +196,7 @@
                               Margin="5,0,5,5">
                         <Grid>
                             <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
@@ -254,7 +256,7 @@
                                      IsReadOnly="True" />
                             <StackPanel Orientation="Horizontal"
                                         VerticalAlignment="Center"
-                                        Grid.Row="3" >
+                                        Grid.Row="3">
                                 <Label Content="Run Actions"
                                        VerticalAlignment="Center"
                                        Margin="0,0,8,1" />
@@ -273,24 +275,40 @@
                                              Padding="3,-2,20,0"
                                              Checked="RunActionCustom_Checked" />
                             </StackPanel>
+                            <StackPanel Orientation="Horizontal"
+                                        Grid.Row="5"
+                                        VerticalAlignment="Center"
+                                        Margin="5,3,3,5">
+                                <CheckBox x:Name="AutoStartCuedClip"
+                                          Content="Auto Start If Cued After"
+                                          IsChecked="False"
+                                          Click="AutoStartCuedClip_Click" />
+                                <TextBox x:Name="AutoStartTimeOfDay"
+                                         Width="50px"
+                                         Text="00:00:00"
+                                         Margin="5,0,3,0"
+                                         TextChanged="AutoStartTimeOfDay_TextChanged"
+                                         GotFocus="AutoStartTimeOfDay_GotFocus"
+                                         LostFocus="AutoStartTimeOfDay_LostFocus" />
+                            </StackPanel>
                             <CheckBox x:Name="RunActionRollClip"
-                                      Grid.Row="5"
+                                      Grid.Row="6"
                                       Content="Roll Clip"
                                       IsChecked="True"
                                       Click="RunActionRollClip_Click"
                                       VerticalAlignment="Center"
                                       Margin="5,0,3,0" />
                             <CheckBox x:Name="RunActionTakeClip"
-                                      Grid.Row="6"
+                                      Grid.Row="7"
                                       Content="Take Clip Input"
                                       IsChecked="True"
                                       VerticalAlignment="Top"
                                       Click="RunActionTakeClip_Click"
                                       Margin="5,7,3,0" />
-                            <StackPanel Grid.Row="7"
+                            <StackPanel Grid.Row="8"
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center"
-                                        Margin="5,4,3,0" >
+                                        Margin="5,4,3,0">
                                 <CheckBox x:Name="RunActionMacro"
                                           Content="Run Macro:"
                                           VerticalAlignment="Center"
@@ -300,7 +318,7 @@
                                           Width="175"
                                           SelectionChanged="RunMacroName_SelectionChanged" />
                             </StackPanel>
-                            <Grid Grid.Row="8">
+                            <Grid Grid.Row="9">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition />
@@ -324,12 +342,12 @@
                                             Grid.Row="0"
                                             Grid.Column="1">
                                     <RadioButton x:Name="PlaylistItemWhenDoneTake1"
-                                             Content="Take 1"
-                                             GroupName="PlaylistItemWhenDone"
-                                             Margin="5,5,20,0"
-                                             IsChecked="True"
-                                             VerticalAlignment="Center"
-                                             Checked="PlaylistItemWhenDoneTake1_Checked" />
+                                                 Content="Take 1"
+                                                 GroupName="PlaylistItemWhenDone"
+                                                 Margin="5,5,20,0"
+                                                 IsChecked="True"
+                                                 VerticalAlignment="Center"
+                                                 Checked="PlaylistItemWhenDoneTake1_Checked" />
                                     <RadioButton x:Name="PlaylistItemWhenDoneTake2"
                                                  Content="Take 2"
                                                  GroupName="PlaylistItemWhenDone"
@@ -373,7 +391,7 @@
                                 </StackPanel>
                             </Grid>
 
-                            <StackPanel Grid.Row="9"
+                            <StackPanel Grid.Row="10"
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center"
                                         Margin="5,5,0,0">
@@ -389,7 +407,7 @@
 
                             <TextBlock x:Name="ThumbnailWarningMessage"
                                        Grid.Column="0"
-                                       Grid.Row="10"
+                                       Grid.Row="11"
                                        Foreground="CornflowerBlue"
                                        Visibility="Hidden"
                                        Padding="5,5,0,0"
@@ -498,9 +516,9 @@
                                                    FontWeight="Bold" />
                                             <Label x:Name="CurrentRemainingCaptionLabel"
                                                    Grid.Row="1"
-                                                   Margin="0,0,0,0"
+                                                   Margin="0,0,0,1"
                                                    HorizontalAlignment="Center"
-                                                   VerticalAlignment="Top"
+                                                   VerticalAlignment="Bottom"
                                                    VerticalContentAlignment="Top"
                                                    Content="Remaining"
                                                    FontFamily="Segoe"

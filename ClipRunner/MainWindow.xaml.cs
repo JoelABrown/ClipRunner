@@ -3,6 +3,7 @@ using Mooseware.ClipRunner.Controls;
 using Mooseware.ClipRunner.Themes.Styles;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -25,6 +26,11 @@ namespace Mooseware.ClipRunner
         /// Timer for holding back the command to TakeClip on the ATEM to allow VLC to spool up a video
         /// </summary>
         private readonly DispatcherTimer _spoolup;
+
+        /// <summary>
+        /// Timer for watching the clock and starting the cued clip automatically if that is how the clip is configured
+        /// </summary>
+        private readonly DispatcherTimer _autostart;
 
         private const string _singleDecimalFormat = "0.#";
 
@@ -79,9 +85,20 @@ namespace Mooseware.ClipRunner
         private DateTime _TimeToTakeTheClip;
 
         /// <summary>
+        /// The date and time of day when the currently cued clip is to be automatically started
+        /// Uses DateTime.MaxValue as the default (i.e. not waiting to automatically start a clip)
+        /// </summary>
+        private DateTime _CuedAutoStartTime = DateTime.MaxValue;
+
+        /// <summary>
         /// The last time the manual snapshot refresh button was pressed. Used to decide whether to increase the time allowed to get the snapshot.
         /// </summary>
         private DateTime _LastManualSnapshotRefresh = DateTime.Now;
+
+        /// <summary>
+        /// Format string to use for displaying time of day in 24 hour format.
+        /// </summary>
+        private const string TwentyFourHourClockFormat = "HH:mm:ss";
 
         public MainWindow()
         {
@@ -98,6 +115,12 @@ namespace Mooseware.ClipRunner
                 Interval = TimeSpan.FromMilliseconds(10)
             };
             _spoolup.Tick += SpoolUp_Tick;
+
+            _autostart = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(1000)
+            };
+            _autostart.Tick += AutoStart_Tick;
 
             LoadedPlayList = new Playlist();
             LoadedPlayList.CurrentItemChangedEvent += LoadedPlayList_CurrentItemChangedEvent;
@@ -477,10 +500,25 @@ namespace Mooseware.ClipRunner
             }
         }
 
+        /// <summary>
+        /// Formats a display time remaining in a countdown according to the scale of the amount of time
+        /// </summary>
+        /// <param name="seconds">Total seconds left in the countdown</param>
+        /// <returns>A time in h:mm:ss or m:ss format as appropriate</returns>
         private static string TimeFromSeconds(int seconds)
         {
+            string result;
             TimeSpan ts = TimeSpan.FromSeconds((double)seconds);
-            return ts.ToString(@"m\:ss");
+            if (ts.TotalHours > 1)
+            {
+                result = ts.ToString(@"h\:mm\:ss");
+
+            }
+            else
+            {
+                result = ts.ToString(@"m\:ss");
+            }
+            return result;
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -496,11 +534,19 @@ namespace Mooseware.ClipRunner
                 // Main Window width is constrained so no need to meddle with this.
 
                 // Adjust the size and location of the Viewer window
-                _videoViewport.WindowState = LocalConfiguration.Settings.ViewerWindowState;
+                if (LocalConfiguration.Settings.ViewerWindowState != WindowState.Minimized)
+                {
+                    _videoViewport.WindowState = LocalConfiguration.Settings.ViewerWindowState;
+                }
+                else
+                {
+                    // If the viewer window was put away minimized (i.e. hide when idle) it should be restored to start
+                    _videoViewport.WindowState = WindowState.Normal;
+                }
                 _videoViewport.Top = LocalConfiguration.Settings.ViewerWindowTop;
                 _videoViewport.Left = LocalConfiguration.Settings.ViewerWindowLeft;
-                _videoViewport.Width = LocalConfiguration.Settings.ViewerWindowWidth;
-                _videoViewport.Height = LocalConfiguration.Settings.ViewerWindowHeight;
+                _videoViewport.Width = Math.Max(LocalConfiguration.Settings.ViewerWindowWidth,300);     // Impose a minimum
+                _videoViewport.Height = Math.Max(LocalConfiguration.Settings.ViewerWindowHeight,169);   // Roughly 16:9
 
                 // Adjust the size and location of the PreviewViewer, if it's being used.
                 if (LocalConfiguration.Settings.UsePreviewWindow)
@@ -1114,6 +1160,8 @@ namespace Mooseware.ClipRunner
                         _videoViewport.CueVideoFile(null);
                     }
 
+                    AutoStartCuedClip.IsChecked = LoadedPlayList.CurrentTrack.WhenCuedStartOnClock;
+                    AutoStartTimeOfDay.Text = LoadedPlayList.CurrentTrack.CuedStartTime;
                     RunActionRollClip.IsChecked = LoadedPlayList.CurrentTrack.OnRunRollClip;
                     RunActionTakeClip.IsChecked = LoadedPlayList.CurrentTrack.OnRunTakeClip;
                     if (LoadedPlayList.CurrentTrack.Run == PlaylistItem.RunAction.Normal)
@@ -1172,8 +1220,13 @@ namespace Mooseware.ClipRunner
                 RunActionNormal.IsChecked = true;
                 RunActionNormal.IsEnabled = false;
                 RunActionCustom.IsEnabled = false;
+                AutoStartCuedClip.IsChecked = false;
+                AutoStartCuedClip.IsEnabled = false;
                 RunActionRollClip.IsChecked = true;
                 RunActionRollClip.IsEnabled = false;
+                AutoStartTimeOfDay.Text = "00:00:00";
+                AutoStartTimeOfDay.IsEnabled = false;
+                AutoStartTimeOfDay.IsReadOnly = true;
                 RunActionTakeClip.IsChecked = true;
                 RunActionTakeClip.IsEnabled = false;
                 RunActionMacro.IsChecked = false;
@@ -1284,16 +1337,24 @@ namespace Mooseware.ClipRunner
                     // Run Actions and When Done Macro Action controls are a tangled web...
                     RunActionNormal.IsEnabled = true;
                     RunActionCustom.IsEnabled = true;
-                    RunActionRollClip.IsEnabled = true;
-                    RunActionTakeClip.IsEnabled = true;
                     if (LoadedPlayList.CurrentTrack.Run == PlaylistItem.RunAction.Normal)
                     {
+                        RunActionRollClip.IsEnabled = false;
+                        RunActionTakeClip.IsEnabled = false;
                         RunActionMacro.IsEnabled = false;
+                        AutoStartCuedClip.IsEnabled = false;
+                        AutoStartTimeOfDay.IsEnabled = false;
+                        AutoStartTimeOfDay.IsReadOnly = true;
                     }
                     else
                     {
+                        RunActionRollClip.IsEnabled = true;
+                        RunActionTakeClip.IsEnabled = true;
                         RunActionMacro.IsEnabled = true;
-                    }
+                        AutoStartCuedClip.IsEnabled = true;
+                        AutoStartTimeOfDay.IsEnabled = (bool)AutoStartCuedClip.IsChecked;
+                        AutoStartTimeOfDay.IsReadOnly = !(bool)AutoStartCuedClip.IsChecked;
+                   }
                     RunMacroName.IsEnabled = ((bool)RunActionMacro.IsEnabled && (bool)RunActionMacro.IsChecked);
                     WhenDoneMacro.IsEnabled = true;
                     WhenDoneMacroName.IsEnabled = (bool)WhenDoneMacro.IsChecked;
@@ -1303,6 +1364,9 @@ namespace Mooseware.ClipRunner
                     RunActionNormal.IsChecked = true;
                     RunActionNormal.IsEnabled = false;
                     RunActionCustom.IsEnabled = false;
+                    AutoStartCuedClip.IsEnabled = false;
+                    AutoStartTimeOfDay.IsEnabled = false;
+                    AutoStartTimeOfDay.IsReadOnly = true;
                     RunActionRollClip.IsChecked = true;
                     RunActionRollClip.IsEnabled = false;
                     RunActionTakeClip.IsChecked = true;
@@ -1475,9 +1539,80 @@ namespace Mooseware.ClipRunner
             }
         }
 
+        private void AutoStart_Tick(object sender, EventArgs e)
+        {
+            if (LoadedPlayList is not null
+                            && LoadedPlayList.IsNotEmpty
+                            && LoadedPlayList.CurrentTrack is not null)
+            {
+                if (LoadedPlayList.CurrentTrack.WhenCuedStartOnClock)
+                {
+                    // Where are we with respect to the deadline?
+                    // If passed, make sure that we're not restarting just because we recycled on the playlist.
+                    // If the current time is more than 10 seconds beyond the intended start time, assume
+                    // that we don't really want to start (because we've been there and done that).
+                    // NOTE: Take this measurement before resetting the timer (which needs to happen either way)
+                    TimeSpan delta = _CuedAutoStartTime - DateTime.Now;
+
+                    if (delta.TotalSeconds <= 0)
+                    {
+                        // If we're going to start then reset so as not to restart later.
+                        HoldCountdown();
+                        // Click the RUN button automatically...
+                        RunButton_Click(sender, new RoutedEventArgs());
+                    }
+                    else
+                    {
+                        // Deadline still coming. Show the countdown.
+                        SetAutoCountdownDisplay(true, (int)Math.Round(delta.TotalSeconds));
+                    }
+                }
+            }
+        }
+
         private void LoadedPlayList_CurrentItemChangedEvent(object sender, PlaylistCurrentItemChangedEventArgs e)
         {
             ApplyCueNextVideoSetting();
+
+            StartCountdownIfAppropriate();
+        }
+
+        /// <summary>
+        /// Check to see if the cued video has an automatic start countdown and kick it off if appropriate.
+        /// </summary>
+        private void StartCountdownIfAppropriate()
+        {
+            //Do the countdown if appropriate to the selected item.
+            if (LoadedPlayList is not null && LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
+            {
+                if (LoadedPlayList.CurrentTrack.WhenCuedStartOnClock
+                    && TimeOnly.TryParse(LoadedPlayList.CurrentTrack.CuedStartTime, out TimeOnly _startDownClockTime))
+                {
+                    _CuedAutoStartTime = DateTime.Today
+                        .AddHours(_startDownClockTime.Hour)
+                        .AddMinutes(_startDownClockTime.Minute)
+                        .AddSeconds(_startDownClockTime.Second);
+
+                    // Start counting down
+                    _autostart.Start();
+                    return;
+                }
+            }
+            // If we get to this point we shouldn't be counting down.
+            HoldCountdown();
+        }
+
+        /// <summary>
+        /// Stop counting down to a given auto-start point
+        /// </summary>
+        private void HoldCountdown()
+        {
+            _CuedAutoStartTime = DateTime.MaxValue;
+            if (_autostart is not null && _autostart.IsEnabled)
+            {
+                _autostart.Stop();
+            }
+            SetAutoCountdownDisplay(false, 0);
         }
 
         private void CueNextVideoCheckbox_Checked(object sender, RoutedEventArgs e)
@@ -1729,6 +1864,11 @@ namespace Mooseware.ClipRunner
                     LoadedPlayList.CurrentTrack.Run = selectedAction;
                     if (selectedAction == PlaylistItem.RunAction.Normal && (bool)RunActionMacro.IsChecked)
                     {
+                        AutoStartCuedClip.IsChecked = false;
+                        AutoStartTimeOfDay.IsEnabled = (bool)AutoStartCuedClip.IsChecked;
+                        AutoStartTimeOfDay.IsReadOnly = (bool)!AutoStartCuedClip.IsChecked;
+                        RunActionRollClip.IsChecked = true;
+                        RunActionTakeClip.IsChecked = true;
                         RunActionMacro.IsChecked = false;
                     }
                     if (!_initializing)
@@ -1796,6 +1936,89 @@ namespace Mooseware.ClipRunner
         private void HideScreenViewerWhileIdle_Unchecked(object sender, RoutedEventArgs e)
         {
             _videoViewport.HideWhenIdle = false;
+        }
+
+        private void AutoStartCuedClip_Click(object sender, RoutedEventArgs e)
+        {
+            if (LoadedPlayList.IsNotEmpty)
+            {
+                LoadedPlayList.CurrentTrack.WhenCuedStartOnClock = (bool)AutoStartCuedClip.IsChecked;
+                AutoStartTimeOfDay.IsEnabled = LoadedPlayList.CurrentTrack.WhenCuedStartOnClock;
+                AutoStartTimeOfDay.IsReadOnly = !AutoStartTimeOfDay.IsEnabled;
+                if (!_initializing)
+                {
+                    PlaylistItems.Items.Refresh();
+                }
+            }
+            UpdatePlaybackDisplay();
+        }
+
+        private void AutoStartTimeOfDay_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+        {
+            if (LoadedPlayList is not null
+                && LoadedPlayList.IsNotEmpty 
+                && LoadedPlayList.CurrentTrack is not null)
+            {
+                if (LoadedPlayList.CurrentTrack.WhenCuedStartOnClock)
+                {
+                    if (TimeOnly.TryParse(AutoStartTimeOfDay.Text, out TimeOnly clockTime))
+                    {
+                        LoadedPlayList.CurrentTrack.CuedStartTime = clockTime.ToString(TwentyFourHourClockFormat);
+                    }
+                    else
+                    {
+                        // TODO: Modify this so that invalid auto start time input is flagged to the user
+                        //       in addition to replacing bad input with a valid default time.
+                        LoadedPlayList.CurrentTrack.CuedStartTime = new TimeOnly(0, 0).ToString(TwentyFourHourClockFormat);
+                    }
+                }
+                if (!_initializing)
+                {
+                    PlaylistItems.Items.Refresh();
+                }
+            }
+            UpdatePlaybackDisplay();
+            // If the text is changed but not by direct user entry, see if it's time to start counting down.
+            if (!AutoStartTimeOfDay.IsFocused)
+            {
+                StartCountdownIfAppropriate();
+            }
+        }
+
+        private void AutoStartTimeOfDay_GotFocus(object sender, RoutedEventArgs e)
+        {
+            HoldCountdown();
+        }
+
+        private void AutoStartTimeOfDay_LostFocus(object sender, RoutedEventArgs e)
+        {
+            StartCountdownIfAppropriate();
+        }
+
+        /// <summary>
+        /// Shows or hides CurrentRemainingLabel and CurrentRemainingCaptionLabel and formats them accordingly
+        /// based on the countdown to the auto-start of the cued video.
+        /// </summary>
+        /// <param name="show">True when the countdown is to be shown, false to be hidden</param>
+        /// <param name="secondsToGo">The number of seconds to go before auto-starting</param>
+        private void SetAutoCountdownDisplay(bool show, int secondsToGo)
+        {
+            if (show)
+            {
+                GridCurrentRemaining.Visibility = System.Windows.Visibility.Visible; 
+                CurrentRemainingLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
+                CurrentRemainingCaptionLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
+                BorderCurrentTimeRemaining.Background = AppResources.DefinedColour(AppResources.StaticResource.CountdownNormalBackgroundBrush);
+                BorderCurrentTimeRemaining.BorderBrush = AppResources.DefinedColour(AppResources.StaticResource.CountdownNormalBackgroundBorderBrush);
+                CurrentRemainingLabel.Content = TimeFromSeconds(secondsToGo);
+                CurrentRemainingCaptionLabel.Content = "Until RUN";
+            }
+            else if(!_initializing)
+            {
+                GridCurrentRemaining.Visibility = System.Windows.Visibility.Hidden;
+                CurrentRemainingLabel.Content = "0:00";
+                CurrentRemainingCaptionLabel.Content = "Remaining";
+            }
         }
     }
 }

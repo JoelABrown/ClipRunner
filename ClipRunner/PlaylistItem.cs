@@ -179,6 +179,16 @@ namespace Mooseware.ClipRunner
         /// </summary>
         public string WhenDoneMacroName { get; set; }
 
+        /// <summary>
+        /// Whether the item should be started automatically based on time of day, as long as this item is the cued item
+        /// </summary>
+        public bool WhenCuedStartOnClock { get; set; }
+
+        /// <summary>
+        /// The time of day after which the item should be started automatically, assuming it is the cued item at that time (00:00:00) default, any time of day for practical purposes.
+        /// </summary>
+        public string CuedStartTime { get; set; }
+
         public PlaylistItem()
         {
             // Apply the default.
@@ -189,6 +199,8 @@ namespace Mooseware.ClipRunner
             OnRunTakeClip = true;
             OnRunMacroName = string.Empty;
             WhenDoneMacroName = string.Empty;
+            WhenCuedStartOnClock = false;
+            CuedStartTime = new TimeOnly(0,0).ToString("HH:mm:ss");
         }
 
         /// <summary>
@@ -205,7 +217,11 @@ namespace Mooseware.ClipRunner
                 }
                 else
                 {
-                    List<string> actions = new();
+                    List<string> actions = [];
+                    if (WhenCuedStartOnClock)
+                    {
+                        actions.Add("Auto start at " + CuedStartTime);
+                    }
                     if (OnRunRollClip)
                     {
                         actions.Add("Roll Clip");
