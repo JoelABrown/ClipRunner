@@ -1,10 +1,6 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using BMDSwitcherAPI;
 
-using BMDSwitcherAPI;
-
-namespace Mooseware.ClipRunner.AtemApi
+namespace Mooseware.Tachnit.AtemApi
 {
     public delegate void SwitcherEventHandler(object sender, object args);
 
@@ -45,25 +41,23 @@ namespace Mooseware.ClipRunner.AtemApi
             switch (eventType)
             {
                 case _BMDSwitcherMixEffectBlockEventType.bmdSwitcherMixEffectBlockEventTypeProgramInputChanged:
-                    if (ProgramInputChanged != null)
-                        ProgramInputChanged(this, null);
+                    ProgramInputChanged?.Invoke(this, null);
                     break;
                 case _BMDSwitcherMixEffectBlockEventType.bmdSwitcherMixEffectBlockEventTypePreviewInputChanged:
-                    if (PreviewInputChanged != null)
-                        PreviewInputChanged(this, null);
+                    PreviewInputChanged?.Invoke(this, null);
                     break;
-                ////case _BMDSwitcherMixEffectBlockEventType.bmdSwitcherMixEffectBlockEventTypeTransitionFramesRemainingChanged:
-                ////    if (TransitionFramesRemainingChanged != null)
-                ////        TransitionFramesRemainingChanged(this, null);
-                ////    break;
-                ////case _BMDSwitcherMixEffectBlockEventType.bmdSwitcherMixEffectBlockEventTypeTransitionPositionChanged:
-                ////    if (TransitionPositionChanged != null)
-                ////        TransitionPositionChanged(this, null);
-                ////    break;
-                ////case _BMDSwitcherMixEffectBlockEventType.bmdSwitcherMixEffectBlockEventTypeInTransitionChanged:
-                ////    if (InTransitionChanged != null)
-                ////        InTransitionChanged(this, null);
-                ////    break;
+                    ////case _BMDSwitcherMixEffectBlockEventType.bmdSwitcherMixEffectBlockEventTypeTransitionFramesRemainingChanged:
+                    ////    if (TransitionFramesRemainingChanged != null)
+                    ////        TransitionFramesRemainingChanged(this, null);
+                    ////    break;
+                    ////case _BMDSwitcherMixEffectBlockEventType.bmdSwitcherMixEffectBlockEventTypeTransitionPositionChanged:
+                    ////    if (TransitionPositionChanged != null)
+                    ////        TransitionPositionChanged(this, null);
+                    ////    break;
+                    ////case _BMDSwitcherMixEffectBlockEventType.bmdSwitcherMixEffectBlockEventTypeInTransitionChanged:
+                    ////    if (InTransitionChanged != null)
+                    ////        InTransitionChanged(this, null);
+                    ////    break;
             }
         }
 

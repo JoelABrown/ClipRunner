@@ -18,6 +18,7 @@
                 <ResourceDictionary Source="Themes/Styles/ListViewStyle.xaml" />
                 <ResourceDictionary Source="Themes/Styles/ScrollBarStyle.xaml" />
                 <ResourceDictionary Source="Themes/Styles/ComboBoxStyle.xaml" />
+                <ResourceDictionary Source="/Themes/Styles/RadioButtonStyle.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

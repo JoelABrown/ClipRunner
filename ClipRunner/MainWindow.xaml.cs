@@ -1,14 +1,18 @@
-﻿using Mooseware.ClipRunner.AtemApi;
-using Mooseware.ClipRunner.Controls;
-using Mooseware.ClipRunner.Themes.Styles;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
+using Mooseware.Tachnit.AtemApi;
+using Mooseware.ClipRunner.Controls;
+using Mooseware.ClipRunner.Themes.Styles;
 
 namespace Mooseware.ClipRunner
 {
@@ -2019,6 +2023,66 @@ namespace Mooseware.ClipRunner
                 CurrentRemainingLabel.Content = "0:00";
                 CurrentRemainingCaptionLabel.Content = "Remaining";
             }
+        }
+
+        private void TestSlider_Loaded(object sender, RoutedEventArgs e)
+        {
+            Border border = FindVisualChildByName<Border>(this, "TrackBackground");
+            if (border is not null)
+            {
+                border.Background = Brushes.Blue;
+                border.BorderBrush = Brushes.Green;
+            }
+            TickBar bottomTicks = FindVisualChildByName<TickBar>(this, "BottomTick");
+            if (bottomTicks is not null)
+            {
+                bottomTicks.Fill = Brushes.Red;
+            }
+            TickBar topTicks = FindVisualChildByName<TickBar>(this, "TopTick");
+            if (topTicks is not null)
+            {
+                topTicks.Fill = Brushes.Purple;
+            }
+            Thumb sliderThumb = FindVisualChildByName<Thumb>(this, "Thumb");
+            if (sliderThumb is not null)
+            {
+                sliderThumb.BorderBrush = Brushes.Yellow;
+                sliderThumb.Background = Brushes.Goldenrod;
+            }
+            Ellipse elipse = FindVisualChildByName<Ellipse>(sliderThumb, "Ellipse");
+            if (elipse is not null)
+            {
+                elipse.Stroke = Brushes.Purple;
+            }
+            ////if (sender is Slider)
+            ////{
+            ////    Slider ctl = (Slider)sender;
+            ////    SolidColorBrush rsc = (SolidColorBrush)(ctl.TryFindResource("SliderThumbBackground"));
+            ////    rsc = new SolidColorBrush(Color.FromRgb(255, 255, 30));
+            ////}
+        }
+
+        private static T FindVisualChildByName<T>(DependencyObject parent, string name) where T : DependencyObject
+        {
+            if (parent is not null)
+            {
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+                {
+                    var child = VisualTreeHelper.GetChild(parent, i);
+                    string controlName = child.GetValue(Control.NameProperty) as string;
+                    if (controlName == name)
+                    {
+                        return child as T;
+                    }
+                    else
+                    {
+                        T result = FindVisualChildByName<T>(child, name);
+                        if (result != null)
+                            return result;
+                    }
+                }
+            }
+            return null;
         }
     }
 }

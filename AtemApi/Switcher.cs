@@ -6,7 +6,7 @@ using System.Net.Security;
 using System.Text;
 using BMDSwitcherAPI;
 
-namespace Mooseware.ClipRunner.AtemApi
+namespace Mooseware.Tachnit.AtemApi
 {
     public class Switcher
     {

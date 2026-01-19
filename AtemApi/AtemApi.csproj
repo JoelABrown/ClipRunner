@@ -2,8 +2,12 @@
 
   <PropertyGroup>
     <TargetFramework>net8.0-windows7.0</TargetFramework>
-    <RootNamespace>Mooseware.ClipRunner.AtemApi</RootNamespace>
+    <RootNamespace>Mooseware.Tachnit.AtemApi</RootNamespace>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="Switcher.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <COMReference Include="BMDSwitcherAPI.dll">

@@ -55,4 +55,5 @@
         <Setter Property="Foreground" Value="{StaticResource LightForegroundBrush}" />
     </Style>
 
+
 </ResourceDictionary>
