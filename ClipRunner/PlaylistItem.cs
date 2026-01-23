@@ -194,6 +194,7 @@ namespace Mooseware.ClipRunner
             // Apply the default.
             WhenDone = WhenDoneAction.Take1Preview2;
             PreviewFile = string.Empty;     // Until it is set explicitly.
+            FullFilespec = string.Empty;    // ditto
             Run = RunAction.Normal;
             OnRunRollClip = true;
             OnRunTakeClip = true;

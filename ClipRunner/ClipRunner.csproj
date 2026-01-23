@@ -2,7 +2,9 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows7.0</TargetFramework>
+    <TargetFramework>net8.0-windows8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <RootNamespace>Mooseware.ClipRunner</RootNamespace>
     <ApplicationIcon>ClipRunner2.ico</ApplicationIcon>
@@ -11,23 +13,29 @@
     <GenerateAssemblyProductAttribute>false</GenerateAssemblyProductAttribute>
     <GenerateAssemblyTitleAttribute>false</GenerateAssemblyTitleAttribute>
     <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
-    <StartupObject></StartupObject>
     <!-- DWR: Set the following in the project properties dialog to get things synced with auto gen code...
+         NOTE: They will show up below, but need to be set in the properties dialog anyway!!!
     <Version></Version>
     <AssemblyVersion>2.4.*</AssemblyVersion>
     <FileVersion>2.4.0.0</FileVersion>
     <Copyright>Copyright Mooseware Ltd 2020-2025</Copyright>-->
     <Deterministic>false</Deterministic>
     <Title>ClipRunner</Title>
-    <Version>2.4.2</Version>
+    <Version>2.5.0</Version>
     <Company>Mooseware</Company>
     <Description>Video clip running utility for live stream feeds</Description>
     <Copyright>Copyright Mooseware Ltd 2020-2026</Copyright>
-    <AssemblyVersion>2.4.2.0</AssemblyVersion>
-    <FileVersion>2.4.2.0</FileVersion>
+    <AssemblyVersion>2.5.0.0</AssemblyVersion>
+    <FileVersion>2.5.0.0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="LocalConfiguration.cs" />
+    <Compile Remove="SettingsManager.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="appsettings.json" />
     <None Remove="noun_Video_2567867.png" />
     <None Remove="noun_Video_2567867_icon.png" />
     <None Remove="Resources\Add-Clip-Button-Icon.png" />
@@ -39,14 +47,26 @@
     <None Remove="Resources\Save-As-Playlist-Button-Icon.png" />
     <None Remove="Resources\Save-Playlist-Button-Icon.png" />
   </ItemGroup>
+  
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
 
   <ItemGroup>
     <Page Remove="Themes\Styles\ToggleButtonStyle.xaml" />
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="appsettings.json">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="LibVLCSharp.WPF" Version="3.4.9" />
-    <PackageReference Include="System.Configuration.ConfigurationManager" Version="5.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Core" Version="2.3.9" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.2" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.12" />
     <PackageReference Include="WinCopies.WindowsAPICodePack.Shell" Version="2.1.1" />
   </ItemGroup>

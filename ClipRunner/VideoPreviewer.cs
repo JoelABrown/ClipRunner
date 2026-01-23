@@ -64,9 +64,10 @@ namespace Mooseware.ClipRunner
             _mediaPlayer.SnapshotTaken += MediaPlayer_SnapshotTaken;
             _mediaPlayer.Playing += MediaPlayer_Playing;
             SnapshotStatus = SnapshotOutcome.Undetermined;
+            PreviewFilespec = string.Empty;
         }
 
-        private async void MediaPlayer_Playing(object sender, EventArgs e)
+        private async void MediaPlayer_Playing(object? sender, EventArgs e)
         {
             if (_ImSnapshottingHere)
             {
@@ -139,7 +140,7 @@ namespace Mooseware.ClipRunner
             }
         }
 
-        private async void MediaPlayer_SnapshotTaken(object sender, MediaPlayerSnapshotTakenEventArgs e)
+        private async void MediaPlayer_SnapshotTaken(object? sender, MediaPlayerSnapshotTakenEventArgs e)
         {
             _ImSnapshottingHere = false;
             if (e.Filename.Length > 0)
@@ -149,7 +150,7 @@ namespace Mooseware.ClipRunner
             }
         }
 
-        private async void MediaPlayer_TimeChanged(object sender, MediaPlayerTimeChangedEventArgs e)
+        private async void MediaPlayer_TimeChanged(object? sender, MediaPlayerTimeChangedEventArgs e)
         {
             if (e.Time >= _targetTime && SnapshotStatus == SnapshotOutcome.Undetermined)
             {

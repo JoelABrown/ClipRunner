@@ -15,7 +15,7 @@ namespace Mooseware.ClipRunner
         /// <summary>
         /// The descriptive name of the playlist for operator clarity
         /// </summary>
-        public string Name { get; set; }
+        public string Name { get; set; } = "New playlist";
         /// <summary>
         /// The list of PlaylistItems (video clips with their playback handling)
         /// </summary>
@@ -23,11 +23,11 @@ namespace Mooseware.ClipRunner
         /// <summary>
         /// Last known full file path, filename and extension for this playlist
         /// </summary>
-        public string LastSavedFilespec { get; set; }
+        public string LastSavedFilespec { get; set; } = string.Empty;
         /// <summary>
         /// Event fired when the current playlist item is modified
         /// </summary>
-        public event EventHandler<PlaylistCurrentItemChangedEventArgs> CurrentItemChangedEvent;
+        public event EventHandler<PlaylistCurrentItemChangedEventArgs>? CurrentItemChangedEvent;
 
         /// <summary>
         /// Reference to the video preview window used to show thumbnails
@@ -44,7 +44,7 @@ namespace Mooseware.ClipRunner
         /// </summary>
         protected virtual void OnCurrentItemChanged()
         {
-            EventHandler<PlaylistCurrentItemChangedEventArgs> raiseEvent = CurrentItemChangedEvent;
+            EventHandler<PlaylistCurrentItemChangedEventArgs>? raiseEvent = CurrentItemChangedEvent;
             if (raiseEvent != null)
             {
                 PlaylistCurrentItemChangedEventArgs e = new(_currentTrackSequence);
@@ -90,12 +90,14 @@ namespace Mooseware.ClipRunner
             _previewer = new();
             // Clear any previous load problems.
             _playlistLoadProblems.Clear();
+
+            ////CurrentItemChangedEvent += OnCurrentItemChanged;
         }
 
         /// <summary>
         /// The currently selected track (null if there are no tracks in the playlist)
         /// </summary>
-        public PlaylistItem CurrentTrack 
+        public PlaylistItem? CurrentTrack 
         { 
             get
             {
@@ -113,7 +115,7 @@ namespace Mooseware.ClipRunner
         /// <summary>
         /// The next track, after the currently selected one (null if no tracks or the last track is selected)
         /// </summary>
-        public PlaylistItem SubsequentTrack
+        public PlaylistItem? SubsequentTrack
         {
             get
             {
@@ -439,8 +441,8 @@ namespace Mooseware.ClipRunner
         {
             bool everythingLooksOK = true;  // Until proven otherwise.
 
-            string savedPath = Path.GetDirectoryName(LastSavedFilespec);
-            string currentPath = Path.GetDirectoryName(currentPlaylistFilespec);
+            string savedPath = Path.GetDirectoryName(LastSavedFilespec) ?? string.Empty;
+            string currentPath = Path.GetDirectoryName(currentPlaylistFilespec) ?? string.Empty;
             // Presumed the saved path is the current path
             // (Not re-basing, but still confirming existence of clips)
             savedPath ??= currentPath;

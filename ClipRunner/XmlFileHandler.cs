@@ -1,9 +1,5 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Xml.Serialization;
 
 namespace Mooseware.ClipRunner
@@ -26,7 +22,7 @@ namespace Mooseware.ClipRunner
         /// <param name="append">If false the file will be overwritten if it already exists. If true the contents will be appended to the file.</param>
         public static void WriteToXmlFile<T>(string filePath, T objectToWrite, bool append = false) where T : new()
         {
-            TextWriter writer = null;
+            TextWriter? writer = null;
             try
             {
                 var serializer = new XmlSerializer(typeof(T));
@@ -47,19 +43,19 @@ namespace Mooseware.ClipRunner
         /// <typeparam name="T">The type of object to read from the file.</typeparam>
         /// <param name="filePath">The file path to read the object instance from.</param>
         /// <returns>Returns a new instance of the object read from the XML file.</returns>
+        [return: MaybeNull]
         public static T ReadFromXmlFile<T>(string filePath) where T : new()
         {
-            TextReader reader = null;
-            try
+            using FileStream fs = new(filePath, FileMode.Open);
+            XmlSerializer serializer = new(typeof(T));
+            var obj = serializer.Deserialize(fs);
+            if (obj is not null)
             {
-                var serializer = new XmlSerializer(typeof(T));
-                reader = new StreamReader(filePath);
-                return (T)serializer.Deserialize(reader);
+                return (T)obj;
             }
-            finally
+            else
             {
-                if (reader != null)
-                    reader.Close();
+                return default;
             }
         }
     }

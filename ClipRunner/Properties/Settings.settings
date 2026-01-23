@@ -2,50 +2,98 @@
 <SettingsFile xmlns="http://schemas.microsoft.com/VisualStudio/2004/01/settings" CurrentProfile="(Default)" GeneratedClassNamespace="Mooseware.ClipRunner.Properties" GeneratedClassName="Settings">
   <Profiles />
   <Settings>
-    <Setting Name="CountdownWarning" Type="System.Int32" Scope="Application">
+    <Setting Name="CountdownWarning" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">15</Value>
     </Setting>
-    <Setting Name="AtemIpAddress" Type="System.String" Scope="Application">
+    <Setting Name="AtemIpAddress" Type="System.String" Scope="User">
       <Value Profile="(Default)">192.168.1.240</Value>
     </Setting>
-    <Setting Name="Input1Name" Type="System.String" Scope="Application">
+    <Setting Name="Input1Name" Type="System.String" Scope="User">
       <Value Profile="(Default)">CAM1</Value>
     </Setting>
-    <Setting Name="Input2Name" Type="System.String" Scope="Application">
+    <Setting Name="Input2Name" Type="System.String" Scope="User">
       <Value Profile="(Default)">CAM2</Value>
     </Setting>
-    <Setting Name="InputClipName" Type="System.String" Scope="Application">
+    <Setting Name="InputClipName" Type="System.String" Scope="User">
       <Value Profile="(Default)">PC2</Value>
     </Setting>
-    <Setting Name="SpoolupDelay" Type="System.Double" Scope="Application">
+    <Setting Name="SpoolupDelay" Type="System.Double" Scope="User">
       <Value Profile="(Default)">0.1</Value>
     </Setting>
-    <Setting Name="CueNextVideo" Type="System.Boolean" Scope="Application">
+    <Setting Name="CueNextVideo" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
     </Setting>
-    <Setting Name="InputMP1Name" Type="System.String" Scope="Application">
+    <Setting Name="InputMP1Name" Type="System.String" Scope="User">
       <Value Profile="(Default)">MP1</Value>
     </Setting>
-    <Setting Name="InputMP2Name" Type="System.String" Scope="Application">
+    <Setting Name="InputMP2Name" Type="System.String" Scope="User">
       <Value Profile="(Default)">MP2</Value>
     </Setting>
-    <Setting Name="UsePreviewWindow" Type="System.Boolean" Scope="Application">
+    <Setting Name="UsePreviewWindow" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
     </Setting>
-    <Setting Name="PreviewShowStatus" Type="System.Boolean" Scope="Application">
+    <Setting Name="PreviewShowStatus" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
     </Setting>
-    <Setting Name="PreviewShowFile" Type="System.Boolean" Scope="Application">
+    <Setting Name="PreviewShowFile" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
     </Setting>
-    <Setting Name="PreviewShowDetails" Type="System.Boolean" Scope="Application">
+    <Setting Name="PreviewShowDetails" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
     </Setting>
-    <Setting Name="ThumbnailsInViewer" Type="System.Boolean" Scope="Application">
+    <Setting Name="ThumbnailsInViewer" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">False</Value>
     </Setting>
-    <Setting Name="MruPlaylistFilespec" Type="System.String" Scope="Application">
+    <Setting Name="MruPlaylistFilespec" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
+    </Setting>
+    <Setting Name="MainWindowHeight" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">0</Value>
+    </Setting>
+    <Setting Name="MainWindowWidth" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">0</Value>
+    </Setting>
+    <Setting Name="MainWindowTop" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">0</Value>
+    </Setting>
+    <Setting Name="MainWindowLeft" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">0</Value>
+    </Setting>
+    <Setting Name="PreviewWindowHeight" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">0</Value>
+    </Setting>
+    <Setting Name="PreviewWindowWidth" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">0</Value>
+    </Setting>
+    <Setting Name="PreviewWindowTop" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">0</Value>
+    </Setting>
+    <Setting Name="PreviewWindowLeft" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">0</Value>
+    </Setting>
+    <Setting Name="ViewerWindowHeight" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">0</Value>
+    </Setting>
+    <Setting Name="ViewerWindowWidth" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">0</Value>
+    </Setting>
+    <Setting Name="ViewerWindowTop" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">0</Value>
+    </Setting>
+    <Setting Name="ViewerWindowLeft" Type="System.Double" Scope="User">
+      <Value Profile="(Default)">0</Value>
+    </Setting>
+    <Setting Name="RestoreWindowPositionAtStart" Type="System.Boolean" Scope="User">
+      <Value Profile="(Default)">False</Value>
+    </Setting>
+    <Setting Name="ViewerWindowState" Type="System.String" Scope="User">
+      <Value Profile="(Default)">Normal</Value>
+    </Setting>
+    <Setting Name="PreviewWindowState" Type="System.String" Scope="User">
+      <Value Profile="(Default)">Normal</Value>
+    </Setting>
+    <Setting Name="LoadMruPlaylistAtStart" Type="System.Boolean" Scope="User">
+      <Value Profile="(Default)">False</Value>
     </Setting>
   </Settings>
 </SettingsFile>

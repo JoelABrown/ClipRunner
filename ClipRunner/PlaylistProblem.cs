@@ -35,11 +35,6 @@ namespace Mooseware.ClipRunner
             }
         }
 
-        public PlaylistProblem()
-        {
-
-        }
-
         public PlaylistProblem(int sequence, string fileSpec, string problem)
         {
             this.TrackSequence = sequence;

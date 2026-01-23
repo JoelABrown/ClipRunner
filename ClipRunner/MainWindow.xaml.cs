@@ -1,18 +1,21 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
-using System.Reflection;
-using System.Text;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Media;
-using System.Windows.Shapes;
-using System.Windows.Threading;
-using Mooseware.Tachnit.AtemApi;
+﻿using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using Mooseware.ClipRunner.Configuration;
 using Mooseware.ClipRunner.Controls;
 using Mooseware.ClipRunner.Themes.Styles;
+using Mooseware.ClipRunner.ViewModels;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Reflection;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using Path = System.IO.Path;
 
 namespace Mooseware.ClipRunner
 {
@@ -21,6 +24,32 @@ namespace Mooseware.ClipRunner
     /// </summary>
     public partial class MainWindow : Window
     {
+
+        /// <summary>
+        /// Host for listening to HTTP API calls (for example, from a Companion-powered Stream Deck)
+        /// </summary>
+        private readonly IHost _host;
+
+        /// <summary>
+        /// Application settings loaded from the appsettings.json file at application startup
+        /// </summary>
+        private readonly AppSettings _appSettings;
+
+        /// <summary>
+        /// The queue of messages being received via the HTTP API
+        /// </summary>
+        private readonly ConcurrentQueue<ApiMessage> _messageQueue;
+
+        /// <summary>
+        /// Information to be recorded in a temporary (shared) file that passes current state information back via the HTTP API
+        /// </summary>
+        private StatusApiViewModel _lastRecordedStatusApiViewModel = new();
+
+        /// <summary>
+        /// Timer for ticking through a loop to look for queued messages
+        /// </summary>
+        private readonly DispatcherTimer _apiHeartbeat;
+
         /// <summary>
         /// Timer for ticking during video playback to monitor video progress and update the playback display
         /// </summary>
@@ -41,12 +70,12 @@ namespace Mooseware.ClipRunner
         /// <summary>
         /// The ATEM Switcher controller which wraps the necessary parts of the ATEM API
         /// </summary>
-        private Switcher _atemSwitcher;
+        private Switcher? _atemSwitcher;
 
         /// <summary>
         /// A list of videos to be played
         /// </summary>
-        public Playlist LoadedPlayList{ get; private set; }
+        public Playlist LoadedPlayList { get; private set; }
 
         /// <summary>
         /// The name of the playlist file which is currently loaded (if any)
@@ -104,9 +133,32 @@ namespace Mooseware.ClipRunner
         /// </summary>
         private const string TwentyFourHourClockFormat = "HH:mm:ss";
 
-        public MainWindow()
+        /// <summary>
+        /// The full path and filespec of the temporary file where the UI thread and the HTTP API thread exchange status information
+        /// </summary>
+        private string _statusApiDetailsFilespec = string.Empty;
+
+        /// <summary>
+        /// The Mutex name to use for the status file. DWR: this must also be set in HomeController.cs to an identical value!
+        /// </summary>
+        private const string _statusApiFilespecMutex = "ClipRunnerStatusFile";
+
+        public MainWindow(ConcurrentQueue<ApiMessage> msgQueue, IOptions<Configuration.AppSettings> appSettings)
         {
             InitializeComponent();
+
+            // Set the local reference to the (singleton) ConcurrentQueue for the UI thread.
+            _messageQueue = msgQueue;
+
+            // Get a DI reference to the appsettings.json configuration data
+            _appSettings = appSettings.Value;
+
+            // Set up the heartbeat time that watches for incoming HTTP requests
+            _apiHeartbeat = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(100)
+            };
+            _apiHeartbeat.Tick += ApiHeartbeat_Tick;
 
             _heartbeat = new DispatcherTimer
             {
@@ -130,6 +182,29 @@ namespace Mooseware.ClipRunner
             LoadedPlayList.CurrentItemChangedEvent += LoadedPlayList_CurrentItemChangedEvent;
             PlaylistFilespec = string.Empty;
 
+            _spoolUpDelayInMilliseconds = (int)Math.Round(Config.User.SpoolupDelay * 1000,0);
+
+            //Get the base URL for .UseUrls() from the App.config settings file
+            string webApiRootUrl = _appSettings.WebApiUrlRoot;
+            string webApiUrlPort = _appSettings.WebApiUrlPort;
+
+            // Create the background Web API server running within this WPF app...
+            var builder = Host.CreateDefaultBuilder()
+                .ConfigureWebHostDefaults(webBuilder =>
+                {
+                    webBuilder.UseStartup<Startup>();
+                    webBuilder.UseUrls(webApiRootUrl + ":" + webApiUrlPort);
+                });
+
+            // Pass a reference to the ConcurrentQueue for the web server thread so that web APIs can add to the queue
+            builder.ConfigureServices((hostContext, services) =>
+            {
+                services.AddSingleton<ConcurrentQueue<ApiMessage>>(_messageQueue);
+            });
+            _host = builder.Build();
+            _host.Start();
+
+
             _videoViewport.Show();
 
             _previewViewport.WindowState = WindowState.Minimized;
@@ -140,84 +215,86 @@ namespace Mooseware.ClipRunner
             SetCmdStatus();
         }
 
-        /// <summary>
-        /// Load the settings from local storage or apply defaults, if necessary.
-        /// </summary>
-        private void LoadSettings()
-        {
-            bool dirty = false;
+        /////// <summary>
+        /////// Load the settings from local storage or apply defaults, if necessary.
+        /////// </summary>
+        ////private void LoadSettings()
+        ////{
+        ////    ////bool dirty = false;
 
-            LocalConfiguration.Load();
-            // Set default values if they aren't covered in the local settings
-            // (but only where this is appropriate)
-            //
-            if (string.IsNullOrEmpty(LocalConfiguration.Settings.AtemIpAddress))
-            {
-                LocalConfiguration.Settings.AtemIpAddress = Properties.Settings.Default.AtemIpAddress;
-                dirty = true;
-            }
-            if (string.IsNullOrEmpty(LocalConfiguration.Settings.Input1Name))
-            {
-                LocalConfiguration.Settings.Input1Name = Properties.Settings.Default.Input1Name;
-                dirty = true;
-            }
-            if (string.IsNullOrEmpty(LocalConfiguration.Settings.Input2Name))
-            {
-                LocalConfiguration.Settings.Input2Name = Properties.Settings.Default.Input2Name;
-                dirty = true;
-            }
-            if (string.IsNullOrEmpty(LocalConfiguration.Settings.InputMP1Name))
-            {
-                LocalConfiguration.Settings.InputMP1Name = Properties.Settings.Default.InputMP1Name;
-                dirty = true;
-            }
-            if (string.IsNullOrEmpty(LocalConfiguration.Settings.InputMP2Name))
-            {
-                LocalConfiguration.Settings.InputMP2Name = Properties.Settings.Default.InputMP2Name;
-                dirty = true;
-            }
-            if (string.IsNullOrEmpty(LocalConfiguration.Settings.InputClipName))
-            {
-                LocalConfiguration.Settings.InputClipName = Properties.Settings.Default.InputClipName;
-                dirty = true;
-            }
-            if (LocalConfiguration.Settings.SpoolupDelay <= 0)
-            {
-                LocalConfiguration.Settings.SpoolupDelay = Properties.Settings.Default.SpoolupDelay;
-                dirty = true;
-            }
-            _spoolUpDelayInMilliseconds = (int)(LocalConfiguration.Settings.SpoolupDelay * 1000);
-            if (LocalConfiguration.Settings.CountdownWarning <= 0)
-            {
-                LocalConfiguration.Settings.CountdownWarning = Properties.Settings.Default.CountdownWarning;
-                dirty = true;
-            }
-            if (LocalConfiguration.Settings.PreviewWindowHeight <= 0)
-            {
-                LocalConfiguration.Settings.PreviewWindowHeight = _previewViewport.Height;
-                dirty = true;
-            }
-            if (LocalConfiguration.Settings.PreviewWindowWidth <= 0)
-            {
-                LocalConfiguration.Settings.PreviewWindowWidth = _previewViewport.Width;
-                dirty = true;
-            }
-            if (LocalConfiguration.Settings.ViewerWindowHeight <= 0)
-            {
-                LocalConfiguration.Settings.ViewerWindowHeight = _videoViewport.Height;
-                dirty = true;
-            }
-            if (LocalConfiguration.Settings.ViewerWindowWidth <= 0)
-            {
-                LocalConfiguration.Settings.ViewerWindowWidth = _videoViewport.Width;
-                dirty = true;
-            }
+        ////    Config.User.Reload();
 
-            if (dirty)
-            {
-                LocalConfiguration.Save();
-            }
-        }
+            ////LocalConfiguration.Load();
+            ////// Set default values if they aren't covered in the local settings
+            ////// (but only where this is appropriate)
+            //////
+            ////if (string.IsNullOrEmpty(Config.User.AtemIpAddress))
+            ////{
+            ////    Config.User.AtemIpAddress = Properties.Settings.Default.AtemIpAddress;
+            ////    dirty = true;
+            ////}
+            ////if (string.IsNullOrEmpty(Config.User.Input1Name))
+            ////{
+            ////    Config.User.Input1Name = Properties.Settings.Default.Input1Name;
+            ////    dirty = true;
+            ////}
+            ////if (string.IsNullOrEmpty(Config.User.Input2Name))
+            ////{
+            ////    Config.User.Input2Name = Properties.Settings.Default.Input2Name;
+            ////    dirty = true;
+            ////}
+            ////if (string.IsNullOrEmpty(Config.User.InputMP1Name))
+            ////{
+            ////    Config.User.InputMP1Name = Properties.Settings.Default.InputMP1Name;
+            ////    dirty = true;
+            ////}
+            ////if (string.IsNullOrEmpty(Config.User.InputMP2Name))
+            ////{
+            ////    Config.User.InputMP2Name = Properties.Settings.Default.InputMP2Name;
+            ////    dirty = true;
+            ////}
+            ////if (string.IsNullOrEmpty(Config.User.InputClipName))
+            ////{
+            ////    Config.User.InputClipName = Properties.Settings.Default.InputClipName;
+            ////    dirty = true;
+            ////}
+            ////if (Config.User.SpoolupDelay <= 0)
+            ////{
+            ////    Config.User.SpoolupDelay = Properties.Settings.Default.SpoolupDelay;
+            ////    dirty = true;
+            ////}
+            ////_spoolUpDelayInMilliseconds = (int)(Config.User.SpoolupDelay * 1000);
+            ////if (Config.User.CountdownWarning <= 0)
+            ////{
+            ////    Config.User.CountdownWarning = Properties.Settings.Default.CountdownWarning;
+            ////    dirty = true;
+            ////}
+            ////if (Config.User.PreviewWindowHeight <= 0)
+            ////{
+            ////    Config.User.PreviewWindowHeight = _previewViewport.Height;
+            ////    dirty = true;
+            ////}
+            ////if (Config.User.PreviewWindowWidth <= 0)
+            ////{
+            ////    Config.User.PreviewWindowWidth = _previewViewport.Width;
+            ////    dirty = true;
+            ////}
+            ////if (Config.User.ViewerWindowHeight <= 0)
+            ////{
+            ////    Config.User.ViewerWindowHeight = _videoViewport.Height;
+            ////    dirty = true;
+            ////}
+            ////if (Config.User.ViewerWindowWidth <= 0)
+            ////{
+            ////    Config.User.ViewerWindowWidth = _videoViewport.Width;
+            ////    dirty = true;
+            ////}
+
+            ////if (dirty)
+            ////{
+            ////    LocalConfiguration.Save();
+            ////}
+        ////}
 
         /// <summary>
         /// Establish an API connection with the ATEM video switcher
@@ -228,12 +305,12 @@ namespace Mooseware.ClipRunner
 
             // Apply ATEM settings and start the switcher connection.
             _atemSwitcher = new Switcher(
-                LocalConfiguration.Settings.AtemIpAddress,
-                LocalConfiguration.Settings.Input1Name,
-                LocalConfiguration.Settings.Input2Name,
-                LocalConfiguration.Settings.InputMP1Name,
-                LocalConfiguration.Settings.InputMP2Name,
-                LocalConfiguration.Settings.InputClipName);
+                Config.User.AtemIpAddress,
+                Config.User.Input1Name,
+                Config.User.Input2Name,
+                Config.User.InputMP1Name,
+                Config.User.InputMP2Name,
+                Config.User.InputClipName);
             if (_atemSwitcher.IsReady)
             {
                 AtemApiStatusLed.SelectedColour = LightEmittingDiode.ColourOptions.Green;
@@ -308,7 +385,16 @@ namespace Mooseware.ClipRunner
 
         private void RunButton_Click(object sender, RoutedEventArgs e)
         {
-            if (LoadedPlayList.IsNotEmpty)
+            RunButtonWork();
+        }
+
+        /// <summary>
+        /// Do the work that should happen when the run button is clicked 
+        /// in the UI or when the equivalent HTTP API call is handled.
+        /// </summary>
+        private void RunButtonWork()
+        {
+            if (LoadedPlayList is not null && LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
             {
                 if (LoadedPlayList.CurrentTrack.OnRunRollClip)
                 {
@@ -327,15 +413,16 @@ namespace Mooseware.ClipRunner
                 }
                 if (LoadedPlayList.CurrentTrack.OnRunExecuteMacro)
                 {
-                    _atemSwitcher.RunMacro(LoadedPlayList.CurrentTrack.OnRunMacroName);
+                    _atemSwitcher?.RunMacro(LoadedPlayList.CurrentTrack.OnRunMacroName);
                 }
             }
-            
+
             // Update the display...
             UpdatePlaybackDisplay();
 
             // Show what's next
             UpdatePreviewViewer();
+
         }
 
         private void RefreshButton_Click(object sender, RoutedEventArgs e)
@@ -343,7 +430,7 @@ namespace Mooseware.ClipRunner
             try
             {
                 // Reload settings.
-                LoadSettings();
+                Config.User.Reload();
 
                 // Re-establish the connection to the ATEM.
                 ConnectToAtem();
@@ -370,7 +457,7 @@ namespace Mooseware.ClipRunner
 
         private void UpdatePlaybackDisplay()
         {
-            if (!_initializing && LoadedPlayList.IsNotEmpty)
+            if (!_initializing && LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
             {
                 CurrentContentFilespecLabel.Text = LoadedPlayList.CurrentTrack.Name;
                 CurrentContentDurationLabel.Content = "Duration: " + TimeFromSeconds(LoadedPlayList.CurrentTrack.LengthInSeconds)
@@ -463,11 +550,12 @@ namespace Mooseware.ClipRunner
 
         private void RunEndOfClipAction()
         {
-            if (LoadedPlayList.CurrentTrack.WhenDoneExecuteMacro)
+            if (LoadedPlayList.CurrentTrack is not null 
+                && LoadedPlayList.CurrentTrack.WhenDoneExecuteMacro)
             {
-                _atemSwitcher.RunMacro(LoadedPlayList.CurrentTrack.WhenDoneMacroName);
+                _atemSwitcher?.RunMacro(LoadedPlayList.CurrentTrack.WhenDoneMacroName);
             }
-            if ((bool)NextNoActionOption.IsChecked)
+            if ((bool)(NextNoActionOption.IsChecked ?? false))
             {
                 // Take no further action
             }
@@ -476,27 +564,27 @@ namespace Mooseware.ClipRunner
                 // Increment the current clip index or reset to the beginning if the last clip has been played.
                 LoadedPlayList.NextTrack(true);
 
-                if ((bool)NextTake1Option.IsChecked)
+                if ((bool)(NextTake1Option.IsChecked ?? false))
                 {
                     // Take 1, Preview 2 on ATEM
-                    _atemSwitcher.Take1Preview2();
+                    _atemSwitcher?.Take1Preview2();
                 }
-                else if ((bool)NextTake2Option.IsChecked)
+                else if ((bool)(NextTake2Option.IsChecked ?? false))
                 {
                     // Take 2, Preview 1 on ATEM
-                    _atemSwitcher.Take2Preview1();
+                    _atemSwitcher?.Take2Preview1();
                 }
-                else if ((bool)TakeMP1Option.IsChecked)
+                else if ((bool)(TakeMP1Option.IsChecked ?? false))
                 {
                     // Take MP1, Preview 1 on ATEM
-                    _atemSwitcher.TakeMP1Preview1();
+                    _atemSwitcher?.TakeMP1Preview1();
                 }
-                else if ((bool)TakeMP2Option.IsChecked)
+                else if ((bool)(TakeMP2Option.IsChecked ?? false))
                 {
                     // Take MP2, Preview 1 on ATEM
-                    _atemSwitcher.TakeMP2Preview1();
+                    _atemSwitcher?.TakeMP2Preview1();
                 }
-                else if ((bool)NextClipOption.IsChecked)
+                else if ((bool)(NextClipOption.IsChecked ?? false))
                 {
                     // Just start the next clip right now...
                     RunButton_Click(this, new RoutedEventArgs());
@@ -527,60 +615,72 @@ namespace Mooseware.ClipRunner
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            LoadSettings();
+            Config.User.Reload();
 
             // Restore window positions and sizes if that is the current setting
-            if (LocalConfiguration.Settings.RestoreWindowPositionAtStart)
+            if (Config.User.RestoreWindowPositionAtStart)
             {
-                this.Top = LocalConfiguration.Settings.MainWindowTop;
-                this.Left = LocalConfiguration.Settings.MainWindowLeft;
-                this.Height = LocalConfiguration.Settings.MainWindowHeight;
+                this.Top = Config.User.MainWindowTop;
+                this.Left = Config.User.MainWindowLeft;
+                this.Height = Config.User.MainWindowHeight;
                 // Main Window width is constrained so no need to meddle with this.
 
                 // Adjust the size and location of the Viewer window
-                if (LocalConfiguration.Settings.ViewerWindowState != WindowState.Minimized)
+                if (Config.User.ViewerWindowState != WindowState.Minimized.ToString())
                 {
-                    _videoViewport.WindowState = LocalConfiguration.Settings.ViewerWindowState;
+                    if (Enum.TryParse(WindowState.GetType(), Config.User.ViewerWindowState, out object? windowState))
+                    {
+                        if (windowState is not null && windowState is WindowState state)
+                        {
+                            _videoViewport.WindowState = state;
+                        }
+                    }
                 }
                 else
                 {
                     // If the viewer window was put away minimized (i.e. hide when idle) it should be restored to start
                     _videoViewport.WindowState = WindowState.Normal;
                 }
-                _videoViewport.Top = LocalConfiguration.Settings.ViewerWindowTop;
-                _videoViewport.Left = LocalConfiguration.Settings.ViewerWindowLeft;
-                _videoViewport.Width = Math.Max(LocalConfiguration.Settings.ViewerWindowWidth,300);     // Impose a minimum
-                _videoViewport.Height = Math.Max(LocalConfiguration.Settings.ViewerWindowHeight,169);   // Roughly 16:9
+                _videoViewport.Top = Config.User.ViewerWindowTop;
+                _videoViewport.Left = Config.User.ViewerWindowLeft;
+                _videoViewport.Width = Math.Max(Config.User.ViewerWindowWidth, 300);     // Impose a minimum
+                _videoViewport.Height = Math.Max(Config.User.ViewerWindowHeight, 169);   // Roughly 16:9
 
                 // Adjust the size and location of the PreviewViewer, if it's being used.
-                if (LocalConfiguration.Settings.UsePreviewWindow)
+                if (Config.User.UsePreviewWindow)
                 {
-                    _previewViewport.WindowState = LocalConfiguration.Settings.PreviewWindowState;
-                    _previewViewport.Top = LocalConfiguration.Settings.PreviewWindowTop;
-                    _previewViewport.Left = LocalConfiguration.Settings.PreviewWindowLeft;
-                    _previewViewport.Height = LocalConfiguration.Settings.PreviewWindowHeight;
-                    _previewViewport.Width = LocalConfiguration.Settings.PreviewWindowWidth;
+                    if (Enum.TryParse(WindowState.GetType(), Config.User.PreviewWindowState, out object? windowState))
+                    {
+                        if (windowState is not null && windowState is WindowState state)
+                        {
+                            _previewViewport.WindowState = state;
+                        }
+                    }
+                    _previewViewport.Top = Config.User.PreviewWindowTop;
+                    _previewViewport.Left = Config.User.PreviewWindowLeft;
+                    _previewViewport.Height = Config.User.PreviewWindowHeight;
+                    _previewViewport.Width = Config.User.PreviewWindowWidth;
                 }
             }
 
             // Show the current application version number and copyright notice.
             string copyrightNotice = string.Empty;
-            var attribs = Assembly.GetEntryAssembly().GetCustomAttributes(typeof(AssemblyCopyrightAttribute), false);
-            if (attribs.Length > 0)
+            var attribs = Assembly.GetEntryAssembly()?.GetCustomAttributes(typeof(AssemblyCopyrightAttribute), false);
+            if (attribs?.Length > 0)
             {
                 copyrightNotice = ((AssemblyCopyrightAttribute)attribs[0]).Copyright;
             }
-            AppVersionTextBlock.Text = "Version: " 
-                + Assembly.GetExecutingAssembly().GetName().Version.ToString()
+            AppVersionTextBlock.Text = "Version: "
+                + Assembly.GetExecutingAssembly()?.GetName()?.Version?.ToString()
                 + "  "
                 + copyrightNotice;
 
             // Load the most recent playlist, if appropriate...
-            if (LocalConfiguration.Settings.LoadMruPlaylistAtStart 
-                && LocalConfiguration.Settings.MruPlaylistFilespec != null 
-                && LocalConfiguration.Settings.MruPlaylistFilespec.Length > 0)
+            if (Config.User.LoadMruPlaylistAtStart
+                && Config.User.MruPlaylistFilespec != null
+                && Config.User.MruPlaylistFilespec.Length > 0)
             {
-                OpenPlaylistFromFile(LocalConfiguration.Settings.MruPlaylistFilespec);
+                OpenPlaylistFromFile(Config.User.MruPlaylistFilespec);
             }
 
             // Do an initial set of the display while async tasks percolate...
@@ -595,28 +695,31 @@ namespace Mooseware.ClipRunner
 
             // Update the current results of the playback display...
             UpdatePlaybackDisplay();
+
+            // Start looking for HTTP API messages...
+            _apiHeartbeat.Start();
         }
 
         private void ShowOptions()
         {
-            AtemIpAddressTextBox.Text = LocalConfiguration.Settings.AtemIpAddress;
-            AtemInput1NameTextBox.Text = LocalConfiguration.Settings.Input1Name;
-            AtemInput2NameTextBox.Text = LocalConfiguration.Settings.Input2Name;
-            AtemInputMP1NameTextBox.Text = LocalConfiguration.Settings.InputMP1Name;
-            AtemInputMP2NameTextBox.Text = LocalConfiguration.Settings.InputMP2Name;
-            AtemInputClipNameTextBox.Text = LocalConfiguration.Settings.InputClipName;
-            AtemSpoolupDelayTextBox.Text = LocalConfiguration.Settings.SpoolupDelay.ToString(_singleDecimalFormat);
-            CountdownWarningTextBox.Text = LocalConfiguration.Settings.CountdownWarning.ToString();
-            CueNextVideoCheckbox.IsChecked = LocalConfiguration.Settings.CueNextVideo;
-            UsePreviewWindow.IsChecked = LocalConfiguration.Settings.UsePreviewWindow;
-            PreviewerShowStatus.IsChecked = LocalConfiguration.Settings.PreviewShowStatus;
-            PreviewerShowFile.IsChecked = LocalConfiguration.Settings.PreviewShowFile;
-            PreviewerShowDetails.IsChecked = LocalConfiguration.Settings.PreviewShowDetails;
-            AutoLoadLastPlaylistCheckbox.IsChecked = LocalConfiguration.Settings.LoadMruPlaylistAtStart;
-            RestoreWindowPositionOnStartupCheckbox.IsChecked = LocalConfiguration.Settings.RestoreWindowPositionAtStart;
+            AtemIpAddressTextBox.Text = Config.User.AtemIpAddress;
+            AtemInput1NameTextBox.Text = Config.User.Input1Name;
+            AtemInput2NameTextBox.Text = Config.User.Input2Name;
+            AtemInputMP1NameTextBox.Text = Config.User.InputMP1Name;
+            AtemInputMP2NameTextBox.Text = Config.User.InputMP2Name;
+            AtemInputClipNameTextBox.Text = Config.User.InputClipName;
+            AtemSpoolupDelayTextBox.Text = ((double)Config.User.SpoolupDelay / 1000).ToString(_singleDecimalFormat);
+            CountdownWarningTextBox.Text = Config.User.CountdownWarning.ToString();
+            CueNextVideoCheckbox.IsChecked = Config.User.CueNextVideo;
+            UsePreviewWindow.IsChecked = Config.User.UsePreviewWindow;
+            PreviewerShowStatus.IsChecked = Config.User.PreviewShowStatus;
+            PreviewerShowFile.IsChecked = Config.User.PreviewShowFile;
+            PreviewerShowDetails.IsChecked = Config.User.PreviewShowDetails;
+            AutoLoadLastPlaylistCheckbox.IsChecked = Config.User.LoadMruPlaylistAtStart;
+            RestoreWindowPositionOnStartupCheckbox.IsChecked = Config.User.RestoreWindowPositionAtStart;
         }
 
-        private void Heartbeat_Tick(object sender, EventArgs e)
+        private void Heartbeat_Tick(object? sender, EventArgs e)
         {
             if (_videoViewport.IsVideoPlaying)
             {
@@ -633,7 +736,7 @@ namespace Mooseware.ClipRunner
                 int secondsToGo = _videoViewport.SecondsRemaining;
                 CurrentRemainingLabel.Content = TimeFromSeconds(secondsToGo);
 
-                if (secondsToGo > LocalConfiguration.Settings.CountdownWarning)
+                if (secondsToGo > Config.User.CountdownWarning)
                 {
                     CurrentRemainingLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
                     CurrentRemainingCaptionLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
@@ -655,12 +758,13 @@ namespace Mooseware.ClipRunner
                     CurrentRemainingLabel.Content = "0:00";
                     _heartbeat.Stop();
                     _playbackStarted = false;
-                   
+
                     CurrentRemainingLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
                     CurrentRemainingCaptionLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
 
                     // Make a note about whether to clear the current video after the When Done action is completed.
-                    bool clearTheVideo = LoadedPlayList.CurrentTrack.WhenDone != PlaylistItem.WhenDoneAction.RunNextClip;
+                    bool clearTheVideo = (LoadedPlayList.CurrentTrack is not null
+                        && LoadedPlayList.CurrentTrack.WhenDone != PlaylistItem.WhenDoneAction.RunNextClip);
 
                     // Do what is needed for the end of this clip...
                     RunEndOfClipAction();
@@ -682,83 +786,84 @@ namespace Mooseware.ClipRunner
             bool atemReconnectRequired = false;     // Or at least the API object needs to be re-initialized.
             bool anySettingChanged = false;
 
-            if (AtemIpAddressTextBox.Text != LocalConfiguration.Settings.AtemIpAddress)
+            if (AtemIpAddressTextBox.Text != Config.User.AtemIpAddress)
             {
-                LocalConfiguration.Settings.AtemIpAddress = AtemIpAddressTextBox.Text;
+                Config.User.AtemIpAddress = AtemIpAddressTextBox.Text;
                 atemReconnectRequired = true;
             }
-            if (AtemInput1NameTextBox.Text != LocalConfiguration.Settings.Input1Name)
+            if (AtemInput1NameTextBox.Text != Config.User.Input1Name)
             {
-                LocalConfiguration.Settings.Input1Name = AtemInput1NameTextBox.Text;
+                Config.User.Input1Name = AtemInput1NameTextBox.Text;
                 atemReconnectRequired = true;
             }
-            if (AtemInput2NameTextBox.Text != LocalConfiguration.Settings.Input2Name)
+            if (AtemInput2NameTextBox.Text != Config.User.Input2Name)
             {
-                LocalConfiguration.Settings.Input2Name = AtemInput2NameTextBox.Text;
+                Config.User.Input2Name = AtemInput2NameTextBox.Text;
                 atemReconnectRequired = true;
             }
-            if (AtemInputClipNameTextBox.Text != LocalConfiguration.Settings.InputClipName)
+            if (AtemInputClipNameTextBox.Text != Config.User.InputClipName)
             {
-                LocalConfiguration.Settings.InputClipName = AtemInputClipNameTextBox.Text;
+                Config.User.InputClipName = AtemInputClipNameTextBox.Text;
                 atemReconnectRequired = true;
             }
-            if (AtemSpoolupDelayTextBox.Text != LocalConfiguration.Settings.SpoolupDelay.ToString(_singleDecimalFormat))
+            if (AtemSpoolupDelayTextBox.Text != Config.User.SpoolupDelay.ToString(_singleDecimalFormat))
             {
                 if (double.TryParse(AtemSpoolupDelayTextBox.Text, out double atemSpoolUpDelay))
                 {
-                    LocalConfiguration.Settings.SpoolupDelay = atemSpoolUpDelay;
+                    Config.User.SpoolupDelay = atemSpoolUpDelay;
+                    _spoolUpDelayInMilliseconds = (int)Math.Round((atemSpoolUpDelay * 1000),0);
                 }
                 anySettingChanged = true;
             }
 
-            if (CountdownWarningTextBox.Text != LocalConfiguration.Settings.CountdownWarning.ToString())
+            if (CountdownWarningTextBox.Text != Config.User.CountdownWarning.ToString())
             {
                 if (int.TryParse(CountdownWarningTextBox.Text, out int countdownWarning))
                 {
-                    LocalConfiguration.Settings.CountdownWarning = countdownWarning;
+                    Config.User.CountdownWarning = countdownWarning;
                 }
                 anySettingChanged = true;
             }
 
-            if (CueNextVideoCheckbox.IsChecked != LocalConfiguration.Settings.CueNextVideo)
+            if (CueNextVideoCheckbox.IsChecked != Config.User.CueNextVideo)
             {
-                LocalConfiguration.Settings.CueNextVideo = (bool)CueNextVideoCheckbox.IsChecked;
+                Config.User.CueNextVideo = (bool)(CueNextVideoCheckbox.IsChecked ?? false);
                 anySettingChanged = true;
             }
 
-            if (UsePreviewWindow.IsChecked != LocalConfiguration.Settings.UsePreviewWindow)
+            if (UsePreviewWindow.IsChecked != Config.User.UsePreviewWindow)
             {
-                LocalConfiguration.Settings.UsePreviewWindow = (bool)UsePreviewWindow.IsChecked;
+                Config.User.UsePreviewWindow = (bool)(UsePreviewWindow.IsChecked ?? false);
                 anySettingChanged = true;
             }
 
-            if (PreviewerShowStatus.IsChecked != LocalConfiguration.Settings.PreviewShowStatus)
+            if (PreviewerShowStatus.IsChecked != Config.User.PreviewShowStatus)
             {
-                LocalConfiguration.Settings.PreviewShowStatus = (bool)PreviewerShowStatus.IsChecked;
+                Config.User.PreviewShowStatus = (bool)(PreviewerShowStatus.IsChecked ?? false);
                 anySettingChanged = true;
             }
 
-            if (PreviewerShowFile.IsChecked != LocalConfiguration.Settings.PreviewShowFile)
+            if (PreviewerShowFile.IsChecked != Config.User.PreviewShowFile)
             {
-                LocalConfiguration.Settings.PreviewShowFile = (bool)PreviewerShowFile.IsChecked;
+                Config.User.PreviewShowFile = (bool)(PreviewerShowFile.IsChecked ?? false);
                 anySettingChanged = true;
             }
 
-            if (PreviewerShowDetails.IsChecked != LocalConfiguration.Settings.PreviewShowDetails)
+            if (PreviewerShowDetails.IsChecked != Config.User.PreviewShowDetails)
             {
-                LocalConfiguration.Settings.PreviewShowDetails = (bool)PreviewerShowDetails.IsChecked;
+                Config.User.PreviewShowDetails = (bool)(PreviewerShowDetails.IsChecked ?? false);
                 anySettingChanged = true;
             }
 
-            if (AutoLoadLastPlaylistCheckbox.IsChecked != LocalConfiguration.Settings.LoadMruPlaylistAtStart)
+            if (AutoLoadLastPlaylistCheckbox.IsChecked != Config.User.LoadMruPlaylistAtStart)
             {
-                LocalConfiguration.Settings.LoadMruPlaylistAtStart = (bool)AutoLoadLastPlaylistCheckbox.IsChecked;
+                Config.User.LoadMruPlaylistAtStart = (bool)(AutoLoadLastPlaylistCheckbox.IsChecked ?? false);
                 anySettingChanged = true;
             }
 
-            if (RestoreWindowPositionOnStartupCheckbox.IsChecked != LocalConfiguration.Settings.RestoreWindowPositionAtStart)
+            if (RestoreWindowPositionOnStartupCheckbox.IsChecked != Config.User.RestoreWindowPositionAtStart)
             {
-                LocalConfiguration.Settings.RestoreWindowPositionAtStart = (bool)RestoreWindowPositionOnStartupCheckbox.IsChecked;
+                Config.User.RestoreWindowPositionAtStart = (bool)(RestoreWindowPositionOnStartupCheckbox.IsChecked ?? false);
                 anySettingChanged = true;
             }
 
@@ -768,7 +873,7 @@ namespace Mooseware.ClipRunner
             if (anySettingChanged || atemReconnectRequired)
             {
                 // Save settings changes...
-                LocalConfiguration.Save();
+                Config.User.Save();
 
                 // Reconnect to APIs if required...
                 if (atemReconnectRequired)
@@ -777,13 +882,13 @@ namespace Mooseware.ClipRunner
                 }
             }
         }
-        
+
         private void SetPlaybackReadinessLedColour()
         {
             // Assume the worst and test for the best...
             LightEmittingDiode.ColourOptions statusColour = LightEmittingDiode.ColourOptions.Red;
             if (_atemSwitcher != null
-                && _atemSwitcher.IsReady 
+                && _atemSwitcher.IsReady
                 && _atemSwitcher.InputClipReady
                 && LoadedPlayList.IsNotEmpty
                 )
@@ -805,6 +910,15 @@ namespace Mooseware.ClipRunner
 
         private void PlayListPrevious_Click(object sender, RoutedEventArgs e)
         {
+            PlaylistPreviousWork();
+        }
+
+        /// <summary>
+        /// Do the work required when the PlaylistPrevious button is pressed
+        /// or the equivalent HTTP API call is received.
+        /// </summary>
+        private void PlaylistPreviousWork()
+        {
             if (LoadedPlayList != null && LoadedPlayList.CurrentTrack != null)
             {
                 if (LoadedPlayList.CurrentTrack.Sequence > 1)
@@ -817,6 +931,15 @@ namespace Mooseware.ClipRunner
         }
 
         private void PlayListNext_Click(object sender, RoutedEventArgs e)
+        {
+            PlaylistNextWork();
+        }
+
+        /// <summary>
+        /// Do the work required when the PlaylistNext button is pressed or
+        /// when the equivalent HTTP API command is received.
+        /// </summary>
+        private void PlaylistNextWork()
         {
             if (LoadedPlayList != null && LoadedPlayList.CurrentTrack != null)
             {
@@ -855,7 +978,8 @@ namespace Mooseware.ClipRunner
                 Multiselect = false,
                 Title = "Clip Runner - Open Playlist"
             };
-            if ((bool)dlg.ShowDialog())
+            bool? dialogSucceeded = dlg.ShowDialog();
+            if (dialogSucceeded is not null && (bool)dialogSucceeded)
             {
                 OpenPlaylistFromFile(dlg.FileName);
             }
@@ -869,40 +993,44 @@ namespace Mooseware.ClipRunner
             if (File.Exists(playlistFileSpec))
             {
                 PlaylistFilespec = playlistFileSpec;
-                LoadedPlayList = XmlFileHandler.ReadFromXmlFile<Playlist>(PlaylistFilespec);
-                LoadedPlayList.CurrentItemChangedEvent += LoadedPlayList_CurrentItemChangedEvent;
-                using (new WaitCursor())
+                Playlist? playlist = XmlFileHandler.ReadFromXmlFile<Playlist>(PlaylistFilespec);
+                if (playlist is not null)
                 {
-                    // When opening a playlist file, double check that all the files are actually there.
-                    if (!LoadedPlayList.RebaseTracksOnOpenFromPersistedPlaylist(PlaylistFilespec))
+                    LoadedPlayList = playlist;
+                    LoadedPlayList.CurrentItemChangedEvent += LoadedPlayList_CurrentItemChangedEvent;
+                    using (new WaitCursor())
                     {
-                        // Something went wrong.  It's not easy to untangle automatically, so just let the user know.
-                        var gar = MessageBox.Show(this,
-                            "Problem loading the playlist:" + LoadedPlayList.PlaylistLoadProblems,
-                            "ClipRunner",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Exclamation);
-                    }
+                        // When opening a playlist file, double check that all the files are actually there.
+                        if (!LoadedPlayList.RebaseTracksOnOpenFromPersistedPlaylist(PlaylistFilespec))
+                        {
+                            // Something went wrong.  It's not easy to untangle automatically, so just let the user know.
+                            var gar = MessageBox.Show(this,
+                                "Problem loading the playlist:" + LoadedPlayList.PlaylistLoadProblems,
+                                "ClipRunner",
+                                MessageBoxButton.OK,
+                                MessageBoxImage.Exclamation);
+                        }
 
-                    // Make a note of the playlist filespec for the MRU setting...
-                    LocalConfiguration.Settings.MruPlaylistFilespec = PlaylistFilespec;
-                    LocalConfiguration.Save();
+                        // Make a note of the playlist filespec for the MRU setting...
+                        Config.User.MruPlaylistFilespec = PlaylistFilespec;
+                        Config.User.Save();
+                    }
+                    if (LoadedPlayList.IsNotEmpty)
+                    {
+                        LoadedPlayList.SetCurrentTrack(1);
+                        PlaylistItems.SelectedIndex = 0;
+                    }
+                    SetMainWindowTitle();
+                    RefreshPlaylistDisplay();
                 }
-                if (LoadedPlayList.IsNotEmpty)
-                {
-                    LoadedPlayList.SetCurrentTrack(1);
-                    PlaylistItems.SelectedIndex = 0;
-                }
-                SetMainWindowTitle();
-                RefreshPlaylistDisplay();
             }
             else
             {
-                if (LocalConfiguration.Settings.MruPlaylistFilespec.Length > 0)
+                if (Config.User.MruPlaylistFilespec.Length > 0)
                 {
                     // Whatever it was, it's gone now...
-                    LocalConfiguration.Settings.MruPlaylistFilespec = string.Empty;
-                    LocalConfiguration.Save();
+                    Config.User.MruPlaylistFilespec = string.Empty;
+                    Config.User.Save();
                 }
             }
         }
@@ -910,7 +1038,7 @@ namespace Mooseware.ClipRunner
         private void SetMainWindowTitle()
         {
             string title = "ClipRunner";
-            if (LoadedPlayList is not null && LoadedPlayList.Name.Length>0)
+            if (LoadedPlayList is not null && LoadedPlayList.Name.Length > 0)
             {
                 title += " - " + LoadedPlayList.Name;
             }
@@ -924,8 +1052,8 @@ namespace Mooseware.ClipRunner
             _videoViewport.CueVideoFile(null);
 
             // Reset the MRU playlist
-            LocalConfiguration.Settings.MruPlaylistFilespec = string.Empty;
-            LocalConfiguration.Save();
+            Config.User.MruPlaylistFilespec = string.Empty;
+            Config.User.Save();
 
             PlaylistFilespec = string.Empty;
             RefreshPlaylistDisplay();
@@ -979,20 +1107,20 @@ namespace Mooseware.ClipRunner
                 Title = "Clip Runner - Save Playlist As..."
             };
 
-            bool result = (bool)dlg.ShowDialog();
-            if (result)
+            bool? result = dlg.ShowDialog();
+            if (result is not null && (bool)result)
             {
                 PlaylistFilespec = dlg.FileName;
 
                 // Make a note of the new playlist filespec for the MRU setting...
-                LocalConfiguration.Settings.MruPlaylistFilespec = PlaylistFilespec;
-                LocalConfiguration.Save();
+                Config.User.MruPlaylistFilespec = PlaylistFilespec;
+                Config.User.Save();
             }
             else
             {
                 PlaylistFilespec = string.Empty;
             }
-            return result;
+            return result ?? false;
         }
 
         private void SavePlaylistToFile()
@@ -1024,7 +1152,8 @@ namespace Mooseware.ClipRunner
                 Multiselect = true,
                 Title = "Clip Runner - Add video clip(s)"
             };
-            if ((bool)dlg.ShowDialog())
+            bool? dialogResult = dlg.ShowDialog();
+            if (dialogResult is not null && (bool)dialogResult)
             {
                 using (new WaitCursor())
                 {
@@ -1062,7 +1191,7 @@ namespace Mooseware.ClipRunner
             {
                 int trackToBeSelected = LoadedPlayList.CurrentTrack.Sequence;
                 LoadedPlayList.RemoveCurrentTrack();
-                
+
                 if (trackToBeSelected > LoadedPlayList.Tracks.Count)
                 {
                     trackToBeSelected = LoadedPlayList.Tracks.Count;
@@ -1082,7 +1211,7 @@ namespace Mooseware.ClipRunner
         {
             LoadedPlayList.MoveCurrentTrackUp();
             // Fix the sequence textbox...
-            PlaylistItemSequenceTextBox.Text = LoadedPlayList.CurrentTrack.Sequence.ToString();
+            PlaylistItemSequenceTextBox.Text = LoadedPlayList.CurrentTrack?.Sequence.ToString();
 
             RefreshPlaylistDisplay();
         }
@@ -1091,7 +1220,7 @@ namespace Mooseware.ClipRunner
         {
             LoadedPlayList.MoveCurrentTrackDown();
             // Fix the sequence textbox...
-            PlaylistItemSequenceTextBox.Text = LoadedPlayList.CurrentTrack.Sequence.ToString();
+            PlaylistItemSequenceTextBox.Text = LoadedPlayList.CurrentTrack?.Sequence.ToString();
 
             RefreshPlaylistDisplay();
         }
@@ -1099,8 +1228,8 @@ namespace Mooseware.ClipRunner
         private void ListView_SizeChanged(object sender, SizeChangedEventArgs e)
         {
             // Adjust the width of the file spec column to fit the available width.
-            System.Windows.Controls.ListView lvw = sender as System.Windows.Controls.ListView;
-            System.Windows.Controls.GridView gvw = lvw.View as System.Windows.Controls.GridView;
+            System.Windows.Controls.ListView lvw = (sender as System.Windows.Controls.ListView)!;
+            System.Windows.Controls.GridView gvw = (lvw.View as System.Windows.Controls.GridView)!;
             // Columns are: Sequence | File Name | When Done (want to adjust the middle one)
             var unavailableWidth = gvw.Columns[0].Width + gvw.Columns[2].Width + SystemParameters.VerticalScrollBarWidth;
             // Reduce this by an arbitrary amount so when the vertical scrollbar pops up it doesn't
@@ -1153,7 +1282,7 @@ namespace Mooseware.ClipRunner
                             break;
                     }
                     // Cue the video if the settings say so or if the box was checked but the settings not applied
-                    if (LocalConfiguration.Settings.CueNextVideo || (bool)CueNextVideoCheckbox.IsChecked)
+                    if (Config.User.CueNextVideo || (bool)(CueNextVideoCheckbox.IsChecked ?? false))
                     {
                         // Cue the video.
                         _videoViewport.CueVideoFile(LoadedPlayList.CurrentTrack);
@@ -1293,7 +1422,7 @@ namespace Mooseware.ClipRunner
 
         private void PlaylistItemWhenDoneChanged(PlaylistItem.WhenDoneAction newAction)
         {
-            if (LoadedPlayList.IsNotEmpty)
+            if (LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
             {
                 LoadedPlayList.CurrentTrack.WhenDone = newAction;
                 if (!_initializing)
@@ -1356,12 +1485,12 @@ namespace Mooseware.ClipRunner
                         RunActionTakeClip.IsEnabled = true;
                         RunActionMacro.IsEnabled = true;
                         AutoStartCuedClip.IsEnabled = true;
-                        AutoStartTimeOfDay.IsEnabled = (bool)AutoStartCuedClip.IsChecked;
-                        AutoStartTimeOfDay.IsReadOnly = !(bool)AutoStartCuedClip.IsChecked;
-                   }
-                    RunMacroName.IsEnabled = ((bool)RunActionMacro.IsEnabled && (bool)RunActionMacro.IsChecked);
+                        AutoStartTimeOfDay.IsEnabled = (bool)(AutoStartCuedClip.IsChecked ?? false);
+                        AutoStartTimeOfDay.IsReadOnly = !(bool)(AutoStartCuedClip.IsChecked ?? false);
+                    }
+                    RunMacroName.IsEnabled = ((bool)RunActionMacro.IsEnabled && (bool)(RunActionMacro.IsChecked ?? false));
                     WhenDoneMacro.IsEnabled = true;
-                    WhenDoneMacroName.IsEnabled = (bool)WhenDoneMacro.IsChecked;
+                    WhenDoneMacroName.IsEnabled = (bool)(WhenDoneMacro.IsChecked ?? false);
                 }
                 else
                 {
@@ -1419,42 +1548,63 @@ namespace Mooseware.ClipRunner
             SetCmdStatus();
         }
 
-        private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+        private async void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
+            _heartbeat.Stop();
+            _apiHeartbeat.Stop();
+
+            // See https://stackoverflow.com/questions/67674514/hosting-an-asp-web-api-inside-a-wpf-app-wont-stop-gracefully
+            // for why this particular sequence of events are required to allow the _host to be shut down gracefully when
+            // the WPF application is shut down.
+            e.Cancel = true;
+            await _host.StopAsync();
+            _host.Dispose();
+
             // Record window positions, if the settings indicate that this is the desired behaviour
             if (RestoreWindowPositionOnStartupCheckbox.IsChecked == true)
             {
                 // Save this setting, which may or may not have been APPLY(ed) by the user
-                LocalConfiguration.Settings.RestoreWindowPositionAtStart = true;
+                Config.User.RestoreWindowPositionAtStart = true;
                 // Save the main window location and size
-                LocalConfiguration.Settings.MainWindowLeft = this.Left;
-                LocalConfiguration.Settings.MainWindowTop = this.Top;
-                LocalConfiguration.Settings.MainWindowHeight = this.Height;
+                Config.User.MainWindowLeft = this.Left;
+                Config.User.MainWindowTop = this.Top;
+                Config.User.MainWindowHeight = this.Height;
                 // Note: Main window width is constrained, so no need to track this.
 
                 // Save the preview viewer window location and size, if it's being shown
-                if (LocalConfiguration.Settings.UsePreviewWindow)
+                if (Config.User.UsePreviewWindow)
                 {
-                    LocalConfiguration.Settings.PreviewWindowLeft = _previewViewport.Left;
-                    LocalConfiguration.Settings.PreviewWindowTop = _previewViewport.Top;
-                    LocalConfiguration.Settings.PreviewWindowHeight = _previewViewport.Height;
-                    LocalConfiguration.Settings.PreviewWindowWidth = _previewViewport.Width;
-                    LocalConfiguration.Settings.PreviewWindowState = _previewViewport.WindowState;
+                    Config.User.PreviewWindowLeft = _previewViewport.Left;
+                    Config.User.PreviewWindowTop = _previewViewport.Top;
+                    Config.User.PreviewWindowHeight = _previewViewport.Height;
+                    Config.User.PreviewWindowWidth = _previewViewport.Width;
+                    Config.User.PreviewWindowState = _previewViewport.WindowState.ToString();
                 }
 
                 // Save the clip viewer window location and size
-                LocalConfiguration.Settings.ViewerWindowLeft = _videoViewport.Left;
-                LocalConfiguration.Settings.ViewerWindowTop = _videoViewport.Top;
-                LocalConfiguration.Settings.ViewerWindowHeight = _videoViewport.Height;
-                LocalConfiguration.Settings.ViewerWindowWidth = _videoViewport.Width;
-                LocalConfiguration.Settings.ViewerWindowState = _videoViewport.WindowState;
+                Config.User.ViewerWindowLeft = _videoViewport.Left;
+                Config.User.ViewerWindowTop = _videoViewport.Top;
+                Config.User.ViewerWindowHeight = _videoViewport.Height;
+                Config.User.ViewerWindowWidth = _videoViewport.Width;
+                Config.User.ViewerWindowState = _videoViewport.WindowState.ToString();
 
                 // Save the settings for the next startup
-                LocalConfiguration.Save();
+                Config.User.Save();
             }
             // Close the viewport if this main window is closing.
             _videoViewport.ShutDownViewer();
             _previewViewport.ShutDownPreviewer();
+
+            try
+            {
+                this.Closing -= Window_Closing;
+                Close();
+            }
+            catch (Exception)
+            {   // Sometimes timing gets out of whack.
+                Thread.Sleep(200);
+            }
+
         }
 
         private void WhenDoneOption_Checked(object sender, RoutedEventArgs e)
@@ -1463,27 +1613,27 @@ namespace Mooseware.ClipRunner
             if (!_displayUpdating && LoadedPlayList != null && LoadedPlayList.CurrentTrack != null)
             {
                 // Which option applies?
-                if ((bool)NextTake1Option.IsChecked)
+                if ((bool)(NextTake1Option.IsChecked ?? false))
                 {
                     LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.Take1Preview2;
                 }
-                else if ((bool)NextTake2Option.IsChecked)
+                else if ((bool)(NextTake2Option.IsChecked ?? false))
                 {
                     LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.Take2Preview1;
                 }
-                else if ((bool)TakeMP1Option.IsChecked)
+                else if ((bool)(TakeMP1Option.IsChecked ?? false))
                 {
                     LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.TakeMP1Preview1;
                 }
-                else if ((bool)TakeMP2Option.IsChecked)
+                else if ((bool)(TakeMP2Option.IsChecked ?? false))
                 {
                     LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.TakeMP2Preview1;
                 }
-                else if ((bool)NextClipOption.IsChecked)
+                else if ((bool)(NextClipOption.IsChecked ?? false))
                 {
                     LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.RunNextClip;
                 }
-                else if ((bool)NextNoActionOption.IsChecked)
+                else if ((bool)(NextNoActionOption.IsChecked ?? false))
                 {
                     LoadedPlayList.CurrentTrack.WhenDone = PlaylistItem.WhenDoneAction.NoAction;
                 }
@@ -1494,19 +1644,28 @@ namespace Mooseware.ClipRunner
 
         private void StopButton_Click(object sender, RoutedEventArgs e)
         {
+            StopButtonWork();
+        }
+
+        /// <summary>
+        /// Do the work that needs to happen when the Stop button is clicked
+        /// or the equivalent command is received via the HTTP API.
+        /// </summary>
+        private void StopButtonWork()
+        {
             // Stop the video in the player...
             _videoViewport.StopVideoPlayback();
 
             // Reset the ATEM program feed to something reasonable...
-            if ((bool)NextTake2Option.IsChecked)
+            if ((bool)(NextTake2Option.IsChecked ?? false))
             {
                 // Take 2, Preview 1 on ATEM
-                _atemSwitcher.Take2Preview1();
+                _atemSwitcher?.Take2Preview1();
             }
-            else 
+            else
             {
                 // Take 1, Preview 2 on ATEM
-                _atemSwitcher.Take1Preview2();
+                _atemSwitcher?.Take1Preview2();
             }
 
             // Stop the video playback activities (without invoking the When Done actions)
@@ -1518,7 +1677,6 @@ namespace Mooseware.ClipRunner
             CurrentRemainingCaptionLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
 
             UpdatePlaybackDisplay();
-
         }
 
         private void TabControl_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -1526,24 +1684,28 @@ namespace Mooseware.ClipRunner
             if (e.Source == TabList && PlaylistTabItem.IsSelected)
             {
                 // Make sure that the playlist is synced with the current playlist item...
-                if (LoadedPlayList.IsNotEmpty)
+                if (LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
                 {
                     PlaylistItems.SelectedIndex = LoadedPlayList.CurrentTrack.Sequence - 1;
+                }
+                else
+                {
+                    PlaylistItems.SelectedIndex = -1;
                 }
             }
         }
 
-        private void SpoolUp_Tick(object sender, EventArgs e)
+        private void SpoolUp_Tick(object? sender, EventArgs e)
         {
             if (DateTime.Compare(DateTime.Now, _TimeToTakeTheClip) >= 0)
             {
                 // Now switch the video for the clip to the program source...
-                _atemSwitcher.TakeClip();
+                _atemSwitcher?.TakeClip();
                 _spoolup.Stop();
             }
         }
 
-        private void AutoStart_Tick(object sender, EventArgs e)
+        private void AutoStart_Tick(object? sender, EventArgs e)
         {
             if (LoadedPlayList is not null
                             && LoadedPlayList.IsNotEmpty
@@ -1558,7 +1720,7 @@ namespace Mooseware.ClipRunner
                     // NOTE: Take this measurement before resetting the timer (which needs to happen either way)
                     TimeSpan delta = _CuedAutoStartTime - DateTime.Now;
 
-                    if (delta.TotalSeconds <= 0)
+                    if (delta.TotalSeconds <= 0 && sender is not null)
                     {
                         // If we're going to start then reset so as not to restart later.
                         HoldCountdown();
@@ -1574,7 +1736,7 @@ namespace Mooseware.ClipRunner
             }
         }
 
-        private void LoadedPlayList_CurrentItemChangedEvent(object sender, PlaylistCurrentItemChangedEventArgs e)
+        private void LoadedPlayList_CurrentItemChangedEvent(object? sender, PlaylistCurrentItemChangedEventArgs e)
         {
             ApplyCueNextVideoSetting();
 
@@ -1621,13 +1783,13 @@ namespace Mooseware.ClipRunner
 
         private void CueNextVideoCheckbox_Checked(object sender, RoutedEventArgs e)
         {
-            //LocalConfiguration.Settings.CueNextVideo = true;
+            //Config.User.CueNextVideo = true;
             ApplyCueNextVideoSetting();
         }
 
         private void CueNextVideoCheckbox_Unchecked(object sender, RoutedEventArgs e)
         {
-            //LocalConfiguration.Settings.CueNextVideo = false;
+            //Config.User.CueNextVideo = false;
             ApplyCueNextVideoSetting();
         }
 
@@ -1636,7 +1798,7 @@ namespace Mooseware.ClipRunner
         /// </summary>
         private void ApplyCueNextVideoSetting()
         {
-            if (LocalConfiguration.Settings.CueNextVideo || (bool)CueNextVideoCheckbox.IsChecked)
+            if (Config.User.CueNextVideo || (bool)(CueNextVideoCheckbox.IsChecked ?? false))
             {
                 _videoViewport.CueVideoFile(LoadedPlayList.CurrentTrack);
             }
@@ -1661,7 +1823,7 @@ namespace Mooseware.ClipRunner
                 LoadedPlayList.RefreshTrackPreview(increment);
                 UpdatePreviewViewer();
                 // Refresh the preview window if and as appropriate.
-                if (LocalConfiguration.Settings.CueNextVideo || (bool)CueNextVideoCheckbox.IsChecked)
+                if (Config.User.CueNextVideo || (bool)(CueNextVideoCheckbox.IsChecked ?? false))
                 {
                     // Cue the video.
                     _videoViewport.CueVideoFile(LoadedPlayList.CurrentTrack);
@@ -1672,36 +1834,36 @@ namespace Mooseware.ClipRunner
 
         private void UsePreviewWindow_Click(object sender, RoutedEventArgs e)
         {
-            LocalConfiguration.Settings.UsePreviewWindow = (bool)UsePreviewWindow.IsChecked;
+            Config.User.UsePreviewWindow = (bool)(UsePreviewWindow.IsChecked ?? false);
             UpdatePreviewViewer();
         }
 
         private void PreviewerShowStatus_Click(object sender, RoutedEventArgs e)
         {
-            LocalConfiguration.Settings.PreviewShowStatus = (bool)PreviewerShowStatus.IsChecked;
+            Config.User.PreviewShowStatus = (bool)(PreviewerShowStatus.IsChecked ?? false);
             UpdatePreviewViewer();
         }
 
         private void PreviewerShowFile_Click(object sender, RoutedEventArgs e)
         {
-            LocalConfiguration.Settings.PreviewShowFile = (bool)PreviewerShowFile.IsChecked;
+            Config.User.PreviewShowFile = (bool)(PreviewerShowFile.IsChecked ?? false);
             UpdatePreviewViewer();
         }
 
         private void PreviewerShowDetails_Click(object sender, RoutedEventArgs e)
         {
-            LocalConfiguration.Settings.PreviewShowDetails = (bool)PreviewerShowDetails.IsChecked;
+            Config.User.PreviewShowDetails = (bool)(PreviewerShowDetails.IsChecked ?? false);
             UpdatePreviewViewer();
         }
 
         private void UpdatePreviewViewer()
         {
             // Is the viewer shown or "hidden" appropriately?  Change it if not.
-            if (LocalConfiguration.Settings.UsePreviewWindow && _previewViewport.Mode == PreviewViewer.PreviewerMode.Hidden)
+            if (Config.User.UsePreviewWindow && _previewViewport.Mode == PreviewViewer.PreviewerMode.Hidden)
             {
                 _previewViewport.Mode = PreviewViewer.PreviewerMode.Visible;
             }
-            else if (!LocalConfiguration.Settings.UsePreviewWindow && _previewViewport.Mode == PreviewViewer.PreviewerMode.Visible)
+            else if (!Config.User.UsePreviewWindow && _previewViewport.Mode == PreviewViewer.PreviewerMode.Visible)
             {
                 _previewViewport.Mode = PreviewViewer.PreviewerMode.Hidden;
             }
@@ -1709,7 +1871,7 @@ namespace Mooseware.ClipRunner
             _previewViewport.RecheckOverlayVisibility();
 
             // What is the appropriate clip to preview?
-            if ((bool)CueNextVideoCheckbox.IsChecked || _videoViewport.IsVideoPlaying)
+            if ((bool)(CueNextVideoCheckbox.IsChecked ?? false) || _videoViewport.IsVideoPlaying)
             {
                 // Show the subsequent track with the status "NEXT"
                 if (LoadedPlayList.SubsequentTrack != null)
@@ -1759,9 +1921,9 @@ namespace Mooseware.ClipRunner
 
         private void RunActionRollClip_Click(object sender, RoutedEventArgs e)
         {
-            if (LoadedPlayList.IsNotEmpty)
+            if (LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
             {
-                LoadedPlayList.CurrentTrack.OnRunRollClip = (bool)RunActionRollClip.IsChecked;
+                LoadedPlayList.CurrentTrack.OnRunRollClip = (bool)(RunActionRollClip.IsChecked ?? false);
                 if (!_initializing)
                 {
                     PlaylistItems.Items.Refresh();
@@ -1772,9 +1934,9 @@ namespace Mooseware.ClipRunner
 
         private void RunActionTakeClip_Click(object sender, RoutedEventArgs e)
         {
-            if (LoadedPlayList.IsNotEmpty)
+            if (LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
             {
-                LoadedPlayList.CurrentTrack.OnRunTakeClip = (bool)RunActionTakeClip.IsChecked;
+                LoadedPlayList.CurrentTrack.OnRunTakeClip = (bool)(RunActionTakeClip.IsChecked ?? false);
                 if (!_initializing)
                 {
                     PlaylistItems.Items.Refresh();
@@ -1785,9 +1947,9 @@ namespace Mooseware.ClipRunner
 
         private void RunActionMacro_Click(object sender, RoutedEventArgs e)
         {
-            if (LoadedPlayList.IsNotEmpty)
+            if (LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
             {
-                LoadedPlayList.CurrentTrack.OnRunExecuteMacro = (bool)RunActionMacro.IsChecked;
+                LoadedPlayList.CurrentTrack.OnRunExecuteMacro = (bool)(RunActionMacro.IsChecked ?? false);
                 if (!_initializing)
                 {
                     PlaylistItems.Items.Refresh();
@@ -1798,9 +1960,9 @@ namespace Mooseware.ClipRunner
 
         private void WhenDoneMacro_Click(object sender, RoutedEventArgs e)
         {
-            if (LoadedPlayList.IsNotEmpty)
+            if (LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
             {
-                LoadedPlayList.CurrentTrack.WhenDoneExecuteMacro = (bool)WhenDoneMacro.IsChecked;
+                LoadedPlayList.CurrentTrack.WhenDoneExecuteMacro = (bool)(WhenDoneMacro.IsChecked ?? false);
                 if (!_initializing)
                 {
                     PlaylistItems.Items.Refresh();
@@ -1811,11 +1973,12 @@ namespace Mooseware.ClipRunner
 
         private void RunMacroName_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
-            if (LoadedPlayList.IsNotEmpty)
+            if (LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
             {
-                if (RunMacroName.SelectedIndex > 0)
+                if (RunMacroName.SelectedIndex > 0 && RunMacroName.SelectedItem is not null)
                 {
-                    LoadedPlayList.CurrentTrack.OnRunMacroName = RunMacroName.SelectedItem.ToString();
+                    LoadedPlayList.CurrentTrack.OnRunMacroName
+                        = (RunMacroName.SelectedItem.ToString()) ?? string.Empty;
                 }
                 else
                 {
@@ -1831,11 +1994,12 @@ namespace Mooseware.ClipRunner
 
         private void WhenDoneMacroName_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
-            if (LoadedPlayList.IsNotEmpty)
+            if (LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
             {
-                if (WhenDoneMacroName.SelectedIndex > 0)
+                if (WhenDoneMacroName.SelectedIndex > 0 && WhenDoneMacroName.SelectedItem is not null)
                 {
-                    LoadedPlayList.CurrentTrack.WhenDoneMacroName = WhenDoneMacroName.SelectedItem.ToString();
+                    LoadedPlayList.CurrentTrack.WhenDoneMacroName
+                        = (WhenDoneMacroName.SelectedItem.ToString()) ?? string.Empty;
                 }
                 else
                 {
@@ -1863,14 +2027,14 @@ namespace Mooseware.ClipRunner
         {
             if (!_initializing)
             {
-                if (LoadedPlayList.IsNotEmpty)
+                if (LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
                 {
                     LoadedPlayList.CurrentTrack.Run = selectedAction;
-                    if (selectedAction == PlaylistItem.RunAction.Normal && (bool)RunActionMacro.IsChecked)
+                    if (selectedAction == PlaylistItem.RunAction.Normal && (bool)(RunActionMacro.IsChecked ?? false))
                     {
                         AutoStartCuedClip.IsChecked = false;
-                        AutoStartTimeOfDay.IsEnabled = (bool)AutoStartCuedClip.IsChecked;
-                        AutoStartTimeOfDay.IsReadOnly = (bool)!AutoStartCuedClip.IsChecked;
+                        AutoStartTimeOfDay.IsEnabled = (bool)(AutoStartCuedClip.IsChecked ?? false);
+                        AutoStartTimeOfDay.IsReadOnly = (bool)!(AutoStartCuedClip.IsChecked ?? false);
                         RunActionRollClip.IsChecked = true;
                         RunActionTakeClip.IsChecked = true;
                         RunActionMacro.IsChecked = false;
@@ -1888,7 +2052,7 @@ namespace Mooseware.ClipRunner
         {
             if (e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop))
             {
-               e.Effects = DragDropEffects.Copy;
+                e.Effects = DragDropEffects.Copy;
             }
             else
             {
@@ -1944,9 +2108,9 @@ namespace Mooseware.ClipRunner
 
         private void AutoStartCuedClip_Click(object sender, RoutedEventArgs e)
         {
-            if (LoadedPlayList.IsNotEmpty)
+            if (LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
             {
-                LoadedPlayList.CurrentTrack.WhenCuedStartOnClock = (bool)AutoStartCuedClip.IsChecked;
+                LoadedPlayList.CurrentTrack.WhenCuedStartOnClock = (bool)(AutoStartCuedClip.IsChecked ?? false);
                 AutoStartTimeOfDay.IsEnabled = LoadedPlayList.CurrentTrack.WhenCuedStartOnClock;
                 AutoStartTimeOfDay.IsReadOnly = !AutoStartTimeOfDay.IsEnabled;
                 if (!_initializing)
@@ -1960,7 +2124,7 @@ namespace Mooseware.ClipRunner
         private void AutoStartTimeOfDay_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
         {
             if (LoadedPlayList is not null
-                && LoadedPlayList.IsNotEmpty 
+                && LoadedPlayList.IsNotEmpty
                 && LoadedPlayList.CurrentTrack is not null)
             {
                 if (LoadedPlayList.CurrentTrack.WhenCuedStartOnClock)
@@ -2009,7 +2173,7 @@ namespace Mooseware.ClipRunner
         {
             if (show)
             {
-                GridCurrentRemaining.Visibility = System.Windows.Visibility.Visible; 
+                GridCurrentRemaining.Visibility = System.Windows.Visibility.Visible;
                 CurrentRemainingLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
                 CurrentRemainingCaptionLabel.Foreground = AppResources.DefinedColour(AppResources.StaticResource.BrightForegroundBrush);
                 BorderCurrentTimeRemaining.Background = AppResources.DefinedColour(AppResources.StaticResource.CountdownNormalBackgroundBrush);
@@ -2017,7 +2181,7 @@ namespace Mooseware.ClipRunner
                 CurrentRemainingLabel.Content = TimeFromSeconds(secondsToGo);
                 CurrentRemainingCaptionLabel.Content = "Until RUN";
             }
-            else if(!_initializing)
+            else if (!_initializing)
             {
                 GridCurrentRemaining.Visibility = System.Windows.Visibility.Hidden;
                 CurrentRemainingLabel.Content = "0:00";
@@ -2025,64 +2189,293 @@ namespace Mooseware.ClipRunner
             }
         }
 
-        private void TestSlider_Loaded(object sender, RoutedEventArgs e)
-        {
-            Border border = FindVisualChildByName<Border>(this, "TrackBackground");
-            if (border is not null)
-            {
-                border.Background = Brushes.Blue;
-                border.BorderBrush = Brushes.Green;
-            }
-            TickBar bottomTicks = FindVisualChildByName<TickBar>(this, "BottomTick");
-            if (bottomTicks is not null)
-            {
-                bottomTicks.Fill = Brushes.Red;
-            }
-            TickBar topTicks = FindVisualChildByName<TickBar>(this, "TopTick");
-            if (topTicks is not null)
-            {
-                topTicks.Fill = Brushes.Purple;
-            }
-            Thumb sliderThumb = FindVisualChildByName<Thumb>(this, "Thumb");
-            if (sliderThumb is not null)
-            {
-                sliderThumb.BorderBrush = Brushes.Yellow;
-                sliderThumb.Background = Brushes.Goldenrod;
-            }
-            Ellipse elipse = FindVisualChildByName<Ellipse>(sliderThumb, "Ellipse");
-            if (elipse is not null)
-            {
-                elipse.Stroke = Brushes.Purple;
-            }
-            ////if (sender is Slider)
-            ////{
-            ////    Slider ctl = (Slider)sender;
-            ////    SolidColorBrush rsc = (SolidColorBrush)(ctl.TryFindResource("SliderThumbBackground"));
-            ////    rsc = new SolidColorBrush(Color.FromRgb(255, 255, 30));
-            ////}
-        }
-
-        private static T FindVisualChildByName<T>(DependencyObject parent, string name) where T : DependencyObject
+        private static T? FindVisualChildByName<T>(DependencyObject parent, string name) where T : DependencyObject
         {
             if (parent is not null)
             {
                 for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
                 {
                     var child = VisualTreeHelper.GetChild(parent, i);
-                    string controlName = child.GetValue(Control.NameProperty) as string;
-                    if (controlName == name)
+                    string? controlName = child.GetValue(Control.NameProperty) as string;
+                    if (controlName == name && child is not null)
                     {
                         return child as T;
                     }
                     else
                     {
-                        T result = FindVisualChildByName<T>(child, name);
-                        if (result != null)
+                        T? result = FindVisualChildByName<T>(child!, name);
+                        if (result is not null)
                             return result;
                     }
                 }
             }
             return null;
         }
+
+        private void ApiHeartbeat_Tick(object? sender, EventArgs e)
+        {
+            // Check the current status (to be reported via the HTTP API) and update it if necessary.
+            StatusApiViewModel currentStatus = new();
+
+            if (!_initializing && LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
+            {
+                if (_videoViewport.IsVideoPlaying)
+                {
+                    currentStatus.Transport = "PLAYING";
+                }
+                else 
+                {
+                    currentStatus.Transport = "CUED";
+                }
+            }
+            currentStatus.CanNext = PlayListNext.IsEnabled;
+            currentStatus.CanPrevious = PlayListPrevious.IsEnabled;
+            currentStatus.CanPlay = RunButton.IsEnabled;
+            currentStatus.CanStop = StopButton.IsEnabled;
+            if (LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
+            {
+                currentStatus.Playlist = LoadedPlayList.CurrentTrack.Sequence.ToString() 
+                    + " of " + LoadedPlayList.Tracks.Count.ToString();
+                TimeSpan duration = TimeSpan.FromSeconds(LoadedPlayList.CurrentTrack.LengthInSeconds);
+                currentStatus.ClipHours = duration.Hours;
+                currentStatus.ClipMinutes = duration.Minutes;
+                currentStatus.ClipSeconds = duration.Seconds;
+            }
+
+            // Is the current status different in any way from the previously recorded status?
+            if (currentStatus.Transport != _lastRecordedStatusApiViewModel.Transport
+                || currentStatus.CanNext != _lastRecordedStatusApiViewModel.CanPrevious
+                || currentStatus.CanPrevious != _lastRecordedStatusApiViewModel.CanPrevious
+                || currentStatus.CanPlay != _lastRecordedStatusApiViewModel.CanPlay
+                || currentStatus.CanStop != _lastRecordedStatusApiViewModel.CanStop
+                || currentStatus.Playlist != _lastRecordedStatusApiViewModel.Playlist
+                || currentStatus.ClipHours != _lastRecordedStatusApiViewModel.ClipHours
+                || currentStatus.ClipMinutes != _lastRecordedStatusApiViewModel.ClipMinutes
+                || currentStatus.ClipSeconds != _lastRecordedStatusApiViewModel.ClipSeconds)
+            {
+                // Record the current status to be used by the API for Status calls
+                WriteStatusApiDetailsFile(currentStatus);
+                _lastRecordedStatusApiViewModel = currentStatus;
+            }
+
+            // Look for API messages arrived since the last cycle...
+            while (!_messageQueue.IsEmpty)
+            {
+                if (_messageQueue.TryDequeue(out ApiMessage? queueItem))
+                {
+                    if (queueItem is not null)
+                    {
+                        HandleApiCommand(queueItem);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Writes status information into a temporary file to be shared from the UI thread with the HTTP API background timer thread
+        /// </summary>
+        /// <param name="statusApiViewModel">An object containing the pertinent status data points</param>
+        internal void WriteStatusApiDetailsFile(StatusApiViewModel statusApiViewModel)
+        {
+            // Make sure we have the file defined
+            if (String.IsNullOrEmpty(_statusApiDetailsFilespec))
+            {
+                // Set the API details transfer file name DWR: this must be the same as in HomeController.cs
+                _statusApiDetailsFilespec = Path.GetTempPath() + "ClipRunnerStatusAPI.json";
+            }
+            using var mutex = new Mutex(false, _statusApiFilespecMutex);
+            var hasHandle = false;
+            try
+            {
+                hasHandle = mutex.WaitOne(Timeout.Infinite, false);
+                string content = JsonSerializer.Serialize(statusApiViewModel);
+                File.WriteAllText(_statusApiDetailsFilespec, content);
+            }
+            catch (Exception)
+            {
+                throw;
+            }
+            finally
+            {
+                if (hasHandle)
+                {
+                    mutex.ReleaseMutex();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Process the commands received through the REST API 
+        /// </summary>
+        /// <param name="message">The API message details which specify what command to execute</param>
+        private void HandleApiCommand(ApiMessage message)
+        {
+            string? flashMessage = null;
+
+            // Make a message to flash to the UI so the operator knows that things are happening in the background
+            flashMessage = message.Verb.ToString() + ": (" + message.Parameters + ")";
+
+            // Do the actions requested by the API...
+            switch (message.Verb)
+            {
+                case ApiMessageVerb.None:
+                    break;
+                case ApiMessageVerb.Transport:
+                    switch (message.Parameters)
+                    {
+                        case ApiMessage.TransportPlay:
+                            flashMessage = "Play current clip";
+                            if (LoadedPlayList.CurrentTrack is not null
+                                && RunButton.IsEnabled)
+                            {
+                                RunButtonWork();
+                            }
+                            else
+                            {
+                                flashMessage += " (unavailable)";
+                            }
+                            break;
+                        case ApiMessage.TransportStop:
+                            flashMessage = "Stop playback";
+                            if (LoadedPlayList.CurrentTrack is not null
+                                && StopButton.IsEnabled)
+                            {
+                                StopButtonWork();
+                            }
+                            else
+                            {
+                                flashMessage = " (unavailable)";
+                            }
+                            break;
+                        default:
+                            break;
+                    }
+                    break;
+                case ApiMessageVerb.Playlist:
+                    switch (message.Parameters)
+                    {
+                        case ApiMessage.PlaylistPrevious:
+                            flashMessage = "Move to previous clip";
+                            if (PlayListPrevious.IsEnabled)
+                            {
+                                PlaylistPreviousWork();
+                            }
+                            else
+                            {
+                                flashMessage += " (unable)";
+                            }
+                            break;
+                        case ApiMessage.PlaylistNext:
+                            flashMessage = "Move to next clip";
+                            if (PlayListNext.IsEnabled)
+                            {
+                                PlaylistNextWork();
+                            }
+                            else
+                            {
+                                flashMessage += " (unable)";
+                            }
+                            break;
+                        case ApiMessage.PlaylistFirst:
+                            flashMessage = "Move to start of playlist";
+                            if (FromTheTopButton.IsEnabled)
+                            {
+                                if (LoadedPlayList.IsNotEmpty)
+                                {
+                                    LoadedPlayList.SetCurrentTrack(1);
+                                    UpdatePlaybackDisplay();
+                                }
+                            }
+                            else
+                            {
+                                flashMessage += " (unable)";
+                            }
+                            break;
+                        default:
+                            break;
+                    }
+                    break;
+                case ApiMessageVerb.WhenDone:
+                    flashMessage = "When done: ";
+                    switch (message.Parameters)
+                    {
+                        case ApiMessage.WhenDoneTake1Pvw2:
+                            flashMessage += "Take 1 / Preview 2";
+                            NextTake1Option.IsChecked = true;
+                            break;
+                        case ApiMessage.WhenDoneTake2Pvw1:
+                            flashMessage += "Take 2 / Preview 1";
+                            NextTake2Option.IsChecked = true;
+                            break;
+                        case ApiMessage.WhenDoneTakeMp1Pvw1:
+                            flashMessage += "Take MP1 / Preview 1";
+                            TakeMP1Option.IsChecked = true;
+                            break;
+                        case ApiMessage.WhenDoneTakeMp2Pvw1:
+                            flashMessage += "Take MP2 / Preview 1";
+                            TakeMP2Option.IsChecked = true;
+                            break;
+                        case ApiMessage.WhenDoneRunNext:
+                            flashMessage += "Run Next Clip";
+                            NextClipOption.IsChecked = true;
+                            break;
+                        case ApiMessage.WhenDoneNoAction:
+                            flashMessage += "No Action";
+                            NextNoActionOption.IsChecked = true;
+                            break;
+                        default:
+                            flashMessage += "[Unknown Action]";
+                            break;
+                    }
+                    break;
+                case ApiMessageVerb.Viewer:
+                    switch (message.Parameters)
+                    {
+                        case ApiMessage.ViewerHideIdle:
+                            flashMessage = "Hide Viewer When Idle";
+                            HideScreenViewerWhileIdle.IsChecked = true;
+                            break;
+                        case ApiMessage.ViewerShowIdle:
+                            flashMessage = "Show Viewer When Idle";
+                            HideScreenViewerWhileIdle.IsChecked = false;
+                            break;
+                        default:
+                            break;
+                    }
+                    break;
+                default:
+                    break;
+            }
+
+            if (!string.IsNullOrEmpty(flashMessage))
+            {
+                FlashPlaybackMessage(flashMessage);
+            }
+        }
+
+        /// <summary>
+        /// Temporarily displays a message on the UI before fading it out.
+        /// Used to indicate when a background action (like an API command) takes place
+        /// </summary>
+        /// <param name="message">The message to be shown</param>
+        private void FlashPlaybackMessage(string message)
+        {
+            LowerRightCornerStatusMessages.Text = message;
+
+            // Animate the PlaybackTabStatusMessages TextBlock opacity
+            SineEase easing = new()
+            {
+                EasingMode = EasingMode.EaseOut
+            };
+            // NOTE: Want to go from 1.0 to 0.0 but start at 4.0 so the first 3/4 isn't effectively animating (yet)
+            DoubleAnimation fadeOutAnimation = new(4.0, 0.0, TimeSpan.FromMilliseconds(2000))
+            {
+                EasingFunction = easing
+            };
+
+            LowerRightCornerStatusMessages.BeginAnimation(UIElement.OpacityProperty, fadeOutAnimation, HandoffBehavior.SnapshotAndReplace);
+        }
+
     }
 }
+

@@ -57,7 +57,7 @@ namespace Mooseware.ClipRunner
         /// <summary>
         /// The PlaylistItem to be played in the viewer window
         /// </summary>
-        private PlaylistItem _videoFile;
+        private PlaylistItem? _videoFile;
 
         /// <summary>
         /// Sentinel used to override the default behaviour of canceling attempts to close the viewer window
@@ -153,18 +153,23 @@ namespace Mooseware.ClipRunner
 
                 SetShowingMode(Showing.Video);
 
-                // Clear anything that might have been buffered...
-                videoView.MediaPlayer.Media = null;
+                if (videoView is not null && videoView.MediaPlayer is not null)
+                {                // Clear anything that might have been buffered...
+                    videoView.MediaPlayer.Media = null;
 
-                // Load the new file...
-                videoView.MediaPlayer.Media = new Media(_libVLC, _videoFile.FullFilespec);
+                    // Load the new file...
+                    videoView.MediaPlayer.Media = new Media(_libVLC, _videoFile.FullFilespec);
 
-                // Run the video...
-                videoView.MediaPlayer.Play();
+                    // Run the video...
+                    videoView.MediaPlayer.Play();
+                }
             }
             else
             {
-                videoView.MediaPlayer.Media = null;
+                if (videoView is not null && videoView.MediaPlayer is not null)
+                { 
+                    videoView.MediaPlayer.Media = null; 
+                }
             }
         }
 
@@ -174,7 +179,7 @@ namespace Mooseware.ClipRunner
         /// <param name="showing"></param>
         private void SetShowingMode(Showing showing)
         {
-            if (showing == Showing.Preview && ShowPreviewIfAvailable && _videoFile.PreviewFile.Length > 0)
+            if (showing == Showing.Preview && ShowPreviewIfAvailable && _videoFile?.PreviewFile.Length > 0)
             {
                 // Rig for preview...
                 this.videoView.Visibility = Visibility.Hidden;
@@ -194,7 +199,7 @@ namespace Mooseware.ClipRunner
         /// Load a video file and/or thumbnail as appropriate to the settings and mode
         /// </summary>
         /// <param name="video">The PlaylistItem to load. Use null to clear the display.</param>
-        public void CueVideoFile(PlaylistItem video=null)
+        public void CueVideoFile(PlaylistItem? video=null)
         {
             _videoFile = video;
             if (video != null)
@@ -212,7 +217,7 @@ namespace Mooseware.ClipRunner
         /// </summary>
         public void StopVideoPlayback()
         {
-            videoView.MediaPlayer.Stop();
+            videoView.MediaPlayer?.Stop();
 
             if (_hideWhenIdle)
             {
@@ -227,7 +232,14 @@ namespace Mooseware.ClipRunner
         {
             get
             {
-                return videoView.MediaPlayer.IsPlaying;
+                if (videoView.MediaPlayer is not null)
+                {
+                    return videoView.MediaPlayer.IsPlaying;
+                }
+                else
+                {
+                    return false;
+                }
             }
         }
 
@@ -235,11 +247,11 @@ namespace Mooseware.ClipRunner
         {
             if (_reallyCloseThisTime)
             {
-                if (videoView.MediaPlayer.Media != null)
+                if (videoView.MediaPlayer is not null && videoView.MediaPlayer.Media is not null)
                 {
                     videoView.MediaPlayer.Media.Dispose();
                 }
-                videoView.MediaPlayer.Dispose();
+                videoView.MediaPlayer?.Dispose();
                 _libVLC.Dispose();
             }
             else
@@ -265,7 +277,8 @@ namespace Mooseware.ClipRunner
             get
             {
                 int theAnswer = 0;
-                if (videoView.MediaPlayer.IsPlaying)
+                if (videoView.MediaPlayer is not null
+                    && videoView.MediaPlayer.IsPlaying)
                 {
                     var videoLength = videoView.MediaPlayer.Length;
                     var secondsRemaining = (videoLength * (1.0 - videoView.MediaPlayer.Position)) / 1000.0; TimeSpan remaining = TimeSpan.FromSeconds((double)secondsRemaining);

@@ -12,6 +12,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using Mooseware.ClipRunner.Configuration;
 
 namespace Mooseware.ClipRunner
 {
@@ -106,7 +107,7 @@ namespace Mooseware.ClipRunner
         /// <summary>
         /// The PlaylistItem to be played in the viewer window
         /// </summary>
-        private PlaylistItem _videoFile;
+        private PlaylistItem? _videoFile;
 
         /// <summary>
         /// Sentinel used to override the default behaviour of canceling attempts to close the viewer window
@@ -122,7 +123,7 @@ namespace Mooseware.ClipRunner
         /// Load a video file thumbnail with overlays as appropriate to the settings
         /// </summary>
         /// <param name="video">The PlaylistItem to load. Use null to clear the display.</param>
-        public void PreviewVideoFile(PlaylistItem video = null)
+        public void PreviewVideoFile(PlaylistItem? video = null)
         {
             _videoFile = video;
             if (_videoFile != null && _videoFile.PreviewFile.Length > 0)
@@ -165,31 +166,31 @@ namespace Mooseware.ClipRunner
 
         public void RecheckOverlayVisibility()
         {
-            if (LocalConfiguration.Settings != null)
+            if (Config.User != null)
             {
-                if (LocalConfiguration.Settings.PreviewShowStatus && VideoClipStateMessage.Visibility == Visibility.Hidden)
+                if (Config.User.PreviewShowStatus && VideoClipStateMessage.Visibility == Visibility.Hidden)
                 {
                     VideoClipStateMessage.Visibility = Visibility.Visible;
                 }
-                else if (!LocalConfiguration.Settings.PreviewShowStatus && VideoClipStateMessage.Visibility == Visibility.Visible)
+                else if (!Config.User.PreviewShowStatus && VideoClipStateMessage.Visibility == Visibility.Visible)
                 {
                     VideoClipStateMessage.Visibility = Visibility.Hidden;
                 }
 
-                if (LocalConfiguration.Settings.PreviewShowFile && ClipFilespec.Visibility == Visibility.Hidden)
+                if (Config.User.PreviewShowFile && ClipFilespec.Visibility == Visibility.Hidden)
                 {
                     ClipFilespec.Visibility = Visibility.Visible;
                 }
-                else if (!LocalConfiguration.Settings.PreviewShowFile && ClipFilespec.Visibility == Visibility.Visible)
+                else if (!Config.User.PreviewShowFile && ClipFilespec.Visibility == Visibility.Visible)
                 {
                     ClipFilespec.Visibility = Visibility.Hidden;
                 }
 
-                if (LocalConfiguration.Settings.PreviewShowDetails && ClipDetails.Visibility == Visibility.Hidden)
+                if (Config.User.PreviewShowDetails && ClipDetails.Visibility == Visibility.Hidden)
                 {
                     ClipDetails.Visibility = Visibility.Visible;
                 }
-                else if (!LocalConfiguration.Settings.PreviewShowDetails && ClipDetails.Visibility == Visibility.Visible)
+                else if (!Config.User.PreviewShowDetails && ClipDetails.Visibility == Visibility.Visible)
                 {
                     ClipDetails.Visibility = Visibility.Hidden;
                 }

@@ -12,6 +12,7 @@
     <SolidColorBrush x:Key="TextBoxBackgroundBrush" Color="#FF555555" />
     <SolidColorBrush x:Key="TextBoxForegroundBrush" Color="#FFFFFFFF" />
     <SolidColorBrush x:Key="TextBoxBorderBrush" Color="#FFA0A0A0" />
+    <SolidColorBrush x:Key="StatusMessageForegroundBrush" Color="#FF00BBFF" />
     <!--  Specific Contextual Colours  -->
     <SolidColorBrush x:Key="PlayingContrastBrush" Color="#FFFFFFFF" />
     <SolidColorBrush x:Key="PlayingMainBrush" Color="#FFDD0000" />
