@@ -110,8 +110,8 @@ public class HomeController : Controller
                 StatusApiViewModel statusVm = ReadStatusApiDetailsFile();
                 TransportPlayApiViewModel playVm = new()
                 {
-                    CanPlay = statusVm.CanPlay,
-                    CanStop = statusVm.CanStop,
+                    CanPlay = false,
+                    CanStop = true,
                     ClipHours = statusVm.ClipHours,
                     ClipMinutes = statusVm.ClipMinutes,
                     ClipSeconds = statusVm.ClipSeconds

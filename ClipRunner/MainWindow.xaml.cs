@@ -698,6 +698,9 @@ namespace Mooseware.ClipRunner
 
             // Start looking for HTTP API messages...
             _apiHeartbeat.Start();
+
+            // Clear out the design time content...
+            FlashPlaybackMessage(string.Empty);
         }
 
         private void ShowOptions()
@@ -2232,9 +2235,34 @@ namespace Mooseware.ClipRunner
             currentStatus.CanPrevious = PlayListPrevious.IsEnabled;
             currentStatus.CanPlay = RunButton.IsEnabled;
             currentStatus.CanStop = StopButton.IsEnabled;
+            currentStatus.IsAutoHiding = HideScreenViewerWhileIdle.IsChecked == true;
+            if (NextTake1Option.IsChecked ?? false)
+            {
+                currentStatus.WhenDone = ApiMessage.WhenDoneTake1Pvw2;
+            }
+            else if (NextTake2Option.IsChecked ?? false)
+            {
+                currentStatus.WhenDone = ApiMessage.WhenDoneTake2Pvw1;
+            }
+            else if (TakeMP1Option.IsChecked ?? false)
+            {
+                currentStatus.WhenDone = ApiMessage.WhenDoneTakeMp1Pvw1;
+            }
+            else if (TakeMP2Option.IsChecked ?? false)
+            {
+                currentStatus.WhenDone = ApiMessage.WhenDoneTakeMp2Pvw1;
+            }
+            else if (NextClipOption.IsChecked ?? false)
+            {
+                currentStatus.WhenDone = ApiMessage.WhenDoneRunNext;
+            }
+            else if (NextNoActionOption.IsChecked ?? false)
+            {
+                currentStatus.WhenDone = ApiMessage.WhenDoneNoAction;
+            }
             if (LoadedPlayList.IsNotEmpty && LoadedPlayList.CurrentTrack is not null)
             {
-                currentStatus.Playlist = LoadedPlayList.CurrentTrack.Sequence.ToString() 
+                currentStatus.Playlist = LoadedPlayList.CurrentTrack.Sequence.ToString()
                     + " of " + LoadedPlayList.Tracks.Count.ToString();
                 TimeSpan duration = TimeSpan.FromSeconds(LoadedPlayList.CurrentTrack.LengthInSeconds);
                 currentStatus.ClipHours = duration.Hours;
@@ -2244,11 +2272,13 @@ namespace Mooseware.ClipRunner
 
             // Is the current status different in any way from the previously recorded status?
             if (currentStatus.Transport != _lastRecordedStatusApiViewModel.Transport
-                || currentStatus.CanNext != _lastRecordedStatusApiViewModel.CanPrevious
+                || currentStatus.CanNext != _lastRecordedStatusApiViewModel.CanNext
                 || currentStatus.CanPrevious != _lastRecordedStatusApiViewModel.CanPrevious
                 || currentStatus.CanPlay != _lastRecordedStatusApiViewModel.CanPlay
                 || currentStatus.CanStop != _lastRecordedStatusApiViewModel.CanStop
                 || currentStatus.Playlist != _lastRecordedStatusApiViewModel.Playlist
+                || currentStatus.WhenDone != _lastRecordedStatusApiViewModel.WhenDone
+                || currentStatus.IsAutoHiding != _lastRecordedStatusApiViewModel.IsAutoHiding
                 || currentStatus.ClipHours != _lastRecordedStatusApiViewModel.ClipHours
                 || currentStatus.ClipMinutes != _lastRecordedStatusApiViewModel.ClipMinutes
                 || currentStatus.ClipSeconds != _lastRecordedStatusApiViewModel.ClipSeconds)

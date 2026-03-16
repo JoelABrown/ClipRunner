@@ -1,5 +1,7 @@
 ﻿using Mooseware.Tachnit.AtemApi;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Windows.Threading;
 
 namespace Mooseware.ClipRunner;
 
@@ -88,6 +90,31 @@ public class Switcher
     /// </summary>
     private readonly long _inputClipId;
 
+    /// <summary>
+    /// Timer for ticking through a loop to look for audio fading up/down
+    /// </summary>
+    private readonly DispatcherTimer _faderHeartbeat;
+
+    /// <summary>
+    /// For an audio fading operation, the starting point (volume) for the fade
+    /// </summary>
+    private double _audioFadeStart = 0.0;
+
+    /// <summary>
+    /// For an audio fading operation, the desired endpoint (volume) for the fade
+    /// </summary>
+    private double _audioFadeFinish = 0.0;
+
+    /// <summary>
+    /// The total duration of the fade operation in milliseconds
+    /// </summary>
+    private int _audioFadeProgressTarget = 0;
+
+    /// <summary>
+    /// The number of milliseconds since the start of the fade operation
+    /// </summary>
+    private int _audioFadeProgress = 0;
+
     public Switcher(string atemIpAddress = "192.168.1.240", string input1 = "CAM1", string input2 = "CAM2",
             string inputMp1 = "MP1", string inputMp2 = "MP2", string inputClip = "PC4")
     {
@@ -132,7 +159,7 @@ public class Switcher
                     _input2Id = input.InputID;
                     if (input.PortType == AtemSwitcherPortType.External)
                     {
-                        Input1Ready = true;
+                        Input2Ready = true;
                     }
                 }
             }
@@ -172,13 +199,21 @@ public class Switcher
                 {
                     InputClipName = input.ShortName;   // Note using the ATEM version just in case there's a variation in casing.
                     _inputClipId = input.InputID;
-                    if (input.PortType == AtemSwitcherPortType.MediaPlayerFill)
+                    if (input.PortType == AtemSwitcherPortType.External)
                     {
                         InputClipReady = true;
                     }
                 }
             }
         }
+
+        // Set up the timer that handles audio fading in and out
+        _faderHeartbeat = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(10)
+        };
+        _faderHeartbeat.Tick += FaderHeartbeat_Tick;
+
     }
 
     /// <summary>
@@ -340,4 +375,45 @@ public class Switcher
         return result;
 
     }
+
+    public void FadeProgramAudio(double targetVolume, double fadeDuration)
+    {
+        if (_atem.IsReady && !_faderHeartbeat.IsEnabled)
+        {
+            // What volume are we starting at?
+            _audioFadeStart = _atem.GetProgramVolume();
+
+            // Where are we going?
+            _audioFadeFinish = Math.Min(Math.Max(-60.0, targetVolume), 10.0);
+
+            // How long are we going to take to get there?
+            _audioFadeProgressTarget = (int)((1000 * fadeDuration) / _faderHeartbeat.Interval.TotalMilliseconds);
+
+            _audioFadeProgress = 0;
+
+            _faderHeartbeat.Start();
+        }
+    }
+
+    private void FaderHeartbeat_Tick(object? sender, EventArgs e)
+    {
+        _audioFadeProgress += (int)(_faderHeartbeat.Interval.TotalMilliseconds);
+        double newVolume = _audioFadeFinish;    // End result by default
+        if (_audioFadeProgress <= _audioFadeProgressTarget)
+        {
+            // How far along are we in terms of the desired time scale (as a factor from 0.0 to 1.0)...
+            double progress = (double)_audioFadeProgress / (double)_audioFadeProgressTarget;
+
+            // Calculate the volume value to set based on the progress using a cubic ease in and out function...
+            double newVolumeFactor = progress < 0.5 ? 4 * Math.Pow(progress, 3) : 1 - Math.Pow(-2 * progress + 2, 3) / 2;
+            newVolume = ((_audioFadeFinish - _audioFadeStart) * newVolumeFactor) + _audioFadeStart;
+        }
+        else
+        {
+            // We're done fading
+            _faderHeartbeat.Stop();
+        }
+        _atem.SetProgramVolume(newVolume);
+    }
+
 }

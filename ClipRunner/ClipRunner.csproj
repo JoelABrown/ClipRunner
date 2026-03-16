@@ -21,12 +21,12 @@
     <Copyright>Copyright Mooseware Ltd 2020-2025</Copyright>-->
     <Deterministic>false</Deterministic>
     <Title>ClipRunner</Title>
-    <Version>2.5.0</Version>
+    <Version>2.5.1</Version>
     <Company>Mooseware</Company>
     <Description>Video clip running utility for live stream feeds</Description>
     <Copyright>Copyright Mooseware Ltd 2020-2026</Copyright>
-    <AssemblyVersion>2.5.0.0</AssemblyVersion>
-    <FileVersion>2.5.0.0</FileVersion>
+    <AssemblyVersion>2.5.1.0</AssemblyVersion>
+    <FileVersion>2.5.1.0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>

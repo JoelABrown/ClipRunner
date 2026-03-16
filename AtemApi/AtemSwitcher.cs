@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Mooseware.Tachnit.AtemApi;
@@ -55,6 +56,16 @@ public class AtemSwitcher
     /// Internal reference to the Preview feed of the ATEM switcher
     /// </summary>
     private readonly IBMDSwitcherInput _pvwOut;
+
+    /// <summary>
+    /// Internal reference to the classic audio mixer in the ATEM switcher
+    /// </summary>
+    private readonly IBMDSwitcherAudioMixer _audioMixer;
+
+    /// <summary>
+    /// Internal reference to the Fairlight audio mixer in the ATEM switcher
+    /// </summary>
+    private readonly IBMDSwitcherFairlightAudioMixer _fairlightMixer;
 
     /// <summary>
     /// List of ATEM switcher inputs keyed by the short name of the inputs (key is case insensitive)
@@ -190,6 +201,18 @@ public class AtemSwitcher
                     _macrosByName.Add(macro.Name.ToUpperInvariant().Trim(), macro);
                     _macrosById.Add(macro.Index, macro);
                 }
+            }
+
+            // Get the switcher audio mixer...
+            try
+            {
+                _audioMixer = (IBMDSwitcherAudioMixer)_switcher;
+                _fairlightMixer = null;
+            }
+            catch (Exception)   // No mixer supported.
+            {
+                _fairlightMixer = (IBMDSwitcherFairlightAudioMixer)_switcher;
+                _audioMixer = null;
             }
         }
     }
@@ -527,6 +550,111 @@ public class AtemSwitcher
             while (true)
             {
                 inputIterator.Next(out IBMDSwitcherInput input);
+                if (input != null)
+                {
+                    yield return input;
+                }
+                else
+                {
+                    yield break;
+                }
+            }
+        }
+    }
+
+    //public void TempTestAudioInterface()
+    //{
+
+    //    var gar = GetSwitcherAudioInputs;
+
+    //    foreach (var item in gar)
+    //    {
+    //        item.GetAudioInputId(out long audioInputId);
+    //        item.GetType(out _BMDSwitcherAudioInputType inputType);
+    //        item.GetGain(out double gainLevel);
+    //        item.GetCurrentExternalPortType(out _BMDSwitcherExternalPortType portType);
+    //        item.IsMixedIn(out int isMixedIn);
+    //        item.GetMixOption(out _BMDSwitcherAudioMixOption mixOption);
+    //        if (audioInputId > 8)
+    //        {
+    //            var stopNow = "very Yes";
+    //        }
+    //        if (audioInputId == 1001)
+    //        {
+    //            item.SetGain(0.0);
+    //        }
+    //    }
+
+    //    // TODO: Get this all cleaned up (audio interface stuff)
+
+    //    // NOTES:
+    //    // --------------------------------------------------------------------
+    //    // The XLR input is the input with portType == bmdSwitcherExternalPortTypeXLR
+    //    // The master gain is controlled directly with the audioMixer object
+    //    // Gain of -60.0 is equivalent to negative infinity
+    //    //
+    //    // Need to get a reference to the mixer and the XLR input at instantiation of this class
+    //    // Need to have methods on this class for getting(?) and setting(!) the volume for master and XLR inputs
+    //    // Wrapper or maybe GUI (better) can control fading with an asynch method (worker thread)
+    //    // NEED TO THINK ABOUT WHETHER XLR INPUT EVEN MATTERS OR JUST MASTER VOLUME!!!
+
+    //    IBMDSwitcherAudioMixer audioMixer = (IBMDSwitcherAudioMixer)_switcher;
+    //    audioMixer.GetProgramOutGain(out double pgmGain);
+    //    audioMixer.SetProgramOutGain(0.0);
+    //}
+
+    /// <summary>
+    /// Sets the main program output volume for the current ATEM mixer
+    /// </summary>
+    /// <param name="volume">Volume setting in dB (-60.0 is negative infinity)</param>
+    public void SetProgramVolume(double volume)
+    {
+        // Ensure that the new volume value is in a legal range
+        volume = Math.Min(10.0, Math.Max(-60.0, volume));
+        // Set the volume using whichever COM object is appropriate...
+        _audioMixer?.SetProgramOutGain(volume);
+        _fairlightMixer?.SetMasterOutFaderGain(volume);
+    }
+
+    /// <summary>
+    /// Gets the main program output volume for the current ATEM mixer
+    /// </summary>
+    /// <returns></returns>
+    public double GetProgramVolume()
+    {
+        if (_audioMixer is not null)
+        {
+            _audioMixer.GetProgramOutGain(out double volume);
+            return volume;
+        }
+        else if (_fairlightMixer is not null) 
+        {
+            _fairlightMixer.GetMasterOutFaderGain(out double gain);
+            return gain;
+        }
+        else
+        {
+            return 0.0;
+        }
+    }
+
+    /// <summary>
+    /// Gets a list of ATEM audio input ports for the currently attached _switcher.
+    /// </summary>
+    private IEnumerable<IBMDSwitcherAudioInput> GetSwitcherAudioInputs
+    {
+        get
+        {
+            // Create an input iterator
+            _audioMixer.CreateIterator(typeof(IBMDSwitcherAudioInputIterator).GUID, out IntPtr inputIteratorPtr);
+            if (Marshal.GetObjectForIUnknown(inputIteratorPtr) is not IBMDSwitcherAudioInputIterator inputIterator)
+            {
+                yield break;
+            }
+            // Scan through all inputs
+            while (true)
+            {
+                inputIterator.Next(out IBMDSwitcherAudioInput input);
                 if (input != null)
                 {
                     yield return input;

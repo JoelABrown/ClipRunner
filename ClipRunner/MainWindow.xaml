@@ -24,10 +24,11 @@
             <ColumnDefinition Width="332*" />
         </Grid.ColumnDefinitions>
         <TextBlock x:Name="LowerRightCornerStatusMessages"
+                   Grid.Column="2"
                    HorizontalAlignment="Right"
                    VerticalAlignment="Bottom"
                    Foreground="{StaticResource StatusMessageForegroundBrush}"
-                   Margin="0 0 14 6"
+                   Margin="0 0 12 6"
                    Text="[TMP: Status messages go here.]" />
         <TabControl x:Name="TabList"
                     TabStripPlacement="Bottom"
