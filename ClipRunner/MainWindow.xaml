@@ -1024,7 +1024,7 @@
                                          MaxHeight="21"
                                          Margin="0,2,0,2"
                                          HorizontalAlignment="Left"
-                                         Text="0.1"
+                                         Text="0.0"
                                          TextAlignment="Left" />
                                 <Label Content="Seconds" />
                             </StackPanel>

@@ -711,7 +711,7 @@ namespace Mooseware.ClipRunner
             AtemInputMP1NameTextBox.Text = Config.User.InputMP1Name;
             AtemInputMP2NameTextBox.Text = Config.User.InputMP2Name;
             AtemInputClipNameTextBox.Text = Config.User.InputClipName;
-            AtemSpoolupDelayTextBox.Text = ((double)Config.User.SpoolupDelay / 1000).ToString(_singleDecimalFormat);
+            AtemSpoolupDelayTextBox.Text = ((double)Config.User.SpoolupDelay).ToString(_singleDecimalFormat);
             CountdownWarningTextBox.Text = Config.User.CountdownWarning.ToString();
             CueNextVideoCheckbox.IsChecked = Config.User.CueNextVideo;
             UsePreviewWindow.IsChecked = Config.User.UsePreviewWindow;
